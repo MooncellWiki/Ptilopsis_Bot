@@ -3,7 +3,7 @@
 torappu 是 Mooncell 自建的明日方舟资源仓库,会持续解包国服客户端并把解出来的
 gamedata 按 resVersion 存档。本模块只封装机器人需要的三类接口:
 
-* ``GET /api/v1/version``             全部已收录版本,按 id 升序;
+* ``GET /api/v1/version``             全部已收录版本,按发布顺序从旧到新;
 * ``GET /gamedata/<resVersion>/<path>``  直接下载某版本的 gamedata 文件;
 * ``GET /api/v1/files/<path>``         目录列举(整个路径必须编码成一段)。
 
@@ -141,11 +141,10 @@ class TorappuClient:
 
     @_transient("list_versions")
     async def list_versions(self) -> list[TorappuVersion]:
-        """全部已收录版本,按 id 升序(与接口返回顺序一致)。"""
+        """按接口返回的发布顺序列出版本，历史补录可能有更大的 ID。"""
         resp = await self.client.get(f"{self.base_url}/api/v1/version")
         resp.raise_for_status()
-        versions = [TorappuVersion.model_validate(item) for item in resp.json()]
-        return sorted(versions, key=lambda v: v.id)
+        return [TorappuVersion.model_validate(item) for item in resp.json()]
 
     @_transient("has_gamedata")
     async def has_gamedata(self, res_version: str) -> bool:
