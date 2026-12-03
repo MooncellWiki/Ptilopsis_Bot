@@ -160,12 +160,25 @@ async def test_cancellation_is_not_retried() -> None:
     assert calls == 1
 
 
-async def test_list_versions_sorted_by_id() -> None:
+async def test_list_versions_preserves_release_order() -> None:
     client, _ = make_client(
-        {f"{BASE}/api/v1/version": [version(3, "c"), version(1, "a"), version(2, "b")]}
+        {f"{BASE}/api/v1/version": [version(3, "a"), version(1, "b"), version(2, "c")]}
     )
     assert [v.res_version for v in await client.list_versions()] == ["a", "b", "c"]
     assert isinstance((await client.list_versions())[0], TorappuVersion)
+
+
+async def test_latest_version_after_historical_backfill() -> None:
+    history = [version(i, f"history-{i}") for i in range(2, 12)]
+    client, server = make_client(
+        {
+            f"{BASE}/api/v1/version": [*history, version(1, "current")],
+            f"{BASE}/gamedata/current/{READY_MARKER}": {},
+            f"{BASE}/gamedata/history-11/{READY_MARKER}": {},
+        }
+    )
+    assert (await client.latest_version()).res_version == "current"
+    assert server.calls[-1] == ("GET", f"{BASE}/gamedata/current/{READY_MARKER}")
 
 
 async def test_latest_version_skips_versions_without_ready_marker() -> None:
