@@ -11,6 +11,13 @@ from ptilopsis.log import logger
 from ptilopsis.utils.job import job
 from ptilopsis.utils.wiki import Wiki
 
+AMIYA_FORMS = {
+    "char_1001_amiya2": "阿米娅(近卫)",
+    "char_1037_amiya3": "阿米娅(医疗)",
+}
+AMIYA_ENTRANCE_SKIN = "char_1001_amiya2@sale#16"
+AUDIO_BASE = "https://torappu.prts.wiki/assets/audio"
+
 
 class LangType:
     """语音语种的展示名、文件路径与各干员的默认语种,由 charword_table 构造。"""
@@ -40,7 +47,9 @@ class LangType:
         return self.voice_path.get(lang_key, "voice")
 
     def get_default_type(self, char_id: str) -> str:
-        return self.default_type.get(char_id, "CN_MANDARIN")
+        # 升变形态通常不在 charDefaultTypeDict 里，沿用各语音页的默认语种。
+        fallback = "JP" if char_id == "char_1001_amiya2" else "CN_MANDARIN"
+        return self.default_type.get(char_id, fallback)
 
 
 def norm_text(t: str, lang: str | None = None) -> str:
@@ -101,30 +110,43 @@ def charword_data(
     voice_lang_dict = charword_table.voice_lang_dict or {}
     voice_lang_type_dict = charword_table.voice_lang_type_dict or {}
     char_skins = skin_table.char_skins or {}
+    skins_by_voice = {}
+    for skin in char_skins.values():
+        if skin.voice_id:
+            skins_by_voice.setdefault(skin.voice_id, skin)
+
+    # 升变形态和时装在语音表里都挂在 char_002_amiya 下。
+    voice_groups = {}
+    for voice_key, voice_group in voice_lang_dict.items():
+        owner = voice_group.char_id
+        skin = skins_by_voice.get(voice_key)
+        if voice_key in AMIYA_FORMS:
+            owner = voice_key
+        elif skin is not None and skin.tmpl_id in AMIYA_FORMS:
+            owner = skin.tmpl_id
+        if owner == char_id:
+            voice_groups[voice_key] = voice_group
+    is_amiya_form = char_id in AMIYA_FORMS
 
     # 语音路径
     path_list = [""]
     override_path_list = [""]
     fallback_flag = ""
-    for lang_k, char_lang in filter(
-        lambda x: x[1].char_id == char_id, voice_lang_dict.items()
-    ):
-        default_type = lt.get_default_type(char_id)
+    direct_paths: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    default_type = lt.get_default_type(char_id)
+    for lang_k, char_lang in voice_groups.items():
         suffix = ""
         if lang_k != char_id:
             suffix = f"({lang_k})"
-            for skin_v in filter(lambda x: x.voice_id == lang_k, char_skins.values()):
-                suffix = f"({display_skin(skin_v).skin_name})"
-                if skin_v.voice_type == "ILLUST":
+            if skin := skins_by_voice.get(lang_k):
+                suffix = f"({display_skin(skin).skin_name})"
+                if skin.voice_type == "ILLUST":
                     fallback_flag = ":1"
-                break
             if lang_k == "char_311_mudrok#1":
                 suffix = "(摘下头盔时)"
                 fallback_flag = ""
         if char_id == "char_4067_lolxh":
             suffix = "(猫形态)" if lang_k == "char_4067_lolxh" else ""
-        if suffix in ["(char_1001_amiya2)", "(char_1037_amiya3)"]:
-            continue
         for lang, lang_v in (char_lang.dict_ or {}).items():
             char_voice_type = lt.get_voice_type(lang)
             char_voice_path = lt.get_voice_path(lang)
@@ -136,7 +158,13 @@ def charword_data(
             word_key_id = (
                 (lang_v.wordkey or "").lower().replace("#", "__").replace("/", "_")
             )
-            path = f"{char_voice_type}{suffix}:{char_voice_path}/{word_key_id}"
+            path_label = f"{char_voice_type}{suffix}"
+            folder = f"{char_voice_path}/{word_key_id}"
+            path = f"{path_label}:{folder}"
+            if is_amiya_form and lang_k != char_id and lang_v.wordkey:
+                direct_paths.setdefault((lang_k, lang_v.wordkey), []).append(
+                    (path_label, folder)
+                )
             if lang == default_type and lang_k == char_id:
                 path_list[0] = path
             else:
@@ -156,6 +184,15 @@ def charword_data(
 
     # 语音文本
     text_dict: dict[int, dict[str, str]] = {}
+    direct_links: dict[int, list[str]] = {}
+    base_indices = set()
+    if is_amiya_form and char_id in voice_groups:
+        base_keys = set(voice_groups[char_id].wordkeys or [])
+        base_indices = {
+            data.voice_index
+            for data in char_words.values()
+            if data.word_key in base_keys
+        }
     other_lang_words = {
         "日文": char_words_jp,
         "英文": char_words_en,
@@ -167,24 +204,17 @@ def charword_data(
     custom_members = (charword_table.voice_lang_group_type_dict or {})[
         "CUSTOM"
     ].members or []
-    for lang_k, char_lang in filter(
-        lambda x: x[1].char_id == char_id, voice_lang_dict.items()
-    ):
+    for lang_k, char_lang in voice_groups.items():
         suffix1, suffix2 = "", ""
-        if lang_k in [
-            "char_4067_lolxh#1",
-            "char_311_mudrok#1",
-            "char_1001_amiya2",
-            "char_1037_amiya3",
-        ]:
+        if lang_k in ["char_4067_lolxh#1", "char_311_mudrok#1"]:
             continue
         if lang_k != char_id:
             suffix2 = f"({lang_k})"
-            for skin_v in filter(lambda x: x.voice_id == lang_k, char_skins.values()):
-                suffix2 = f"({display_skin(skin_v).skin_name})"
-                break
+            if skin := skins_by_voice.get(lang_k):
+                suffix2 = f"({display_skin(skin).skin_name})"
         lang_infos = char_lang.dict_ or {}
         for word_key in char_lang.wordkeys or []:
+            paths = direct_paths.get((lang_k, word_key), [])
             word_lang = "中文"
             suffix1_custom_flag = True
             for k, v in filter(lambda x: x[1].wordkey == word_key, lang_infos.items()):
@@ -297,6 +327,13 @@ def charword_data(
                 text_dict[idx]["condition"] = unlock_cond
                 text_dict[idx]["voiceId"] = (text_data.voice_id or "").strip()
                 text_dict[idx]["placeType"] = text_data.place_type
+                if paths and idx not in base_indices:
+                    # 近卫形态的晋升台词只在时装下显示，避免播放器请求默认服装音频。
+                    filename = text_dict[idx]["voiceId"].lower()
+                    direct_links.setdefault(idx, []).extend(
+                        f"{label}:{AUDIO_BASE}/{folder}/{filename}.mp3"
+                        for label, folder in paths
+                    )
                 text_dict[idx]["text"] += _word(
                     f"{word_lang}{suffix1}{suffix2}",
                     norm_text(text_data.voice_text or "", word_lang),
@@ -332,31 +369,53 @@ def charword_data(
                         text_dict[idx]["text"] += _word(f"日文{suffix2}", "")
 
     # 内容拼合
-    for idx, word_piece in text_dict.items():
+    indices = sorted(text_dict) if is_amiya_form else text_dict
+    for idx in indices:
+        word_piece = text_dict[idx]
+        links = direct_links.get(idx)
+        filename = "" if links else f"{word_piece['voiceId']}.wav"
         content += (
             f"\n\n|标题{idx}={word_piece['title']}"
             f"\n|台词{idx}={word_piece['text']}"
-            f"\n|语音{idx}={word_piece['voiceId']}.wav"
+            f"\n|语音{idx}={filename}"
             f"\n|触发类型{idx}={word_piece['placeType']}"
         )
+        if links:
+            content += f"\n|直链{idx}=" + ",".join(links)
         if word_piece["condition"] != "":
             content += f"\n|条件{idx}={word_piece['condition']}"
-    content += "\n}}<noinclude>[[分类:干员语音]]"
-    official_flag["繁体中文"] = False  # 繁中暂不考虑加分类
-    for lang in official_flag:
-        if official_flag[lang] is True:
-            content += f"[[分类:有官方{lang}文本的干员语音]]"
+    content += "\n}}"
+    entrance_skin = char_skins.get(AMIYA_ENTRANCE_SKIN)
+    if (
+        entrance_skin is not None
+        and entrance_skin.tmpl_id == char_id
+        and entrance_skin.dyn_entrance_id
+    ):
+        # 入场动画的音轨在 DynEntrance 包里，没有对应的台词表条目。
+        asset = entrance_skin.dyn_entrance_id.lower().replace("#", "__")
+        skin_name = display_skin(entrance_skin).skin_name
+        entrance_audio = f"{AUDIO_BASE}/dynentrance/{asset}/{asset}.mp3"
+        content += f"\n\n[{entrance_audio} {skin_name}入场语音]\n"
+    content += "<noinclude>[[分类:干员语音]]"
+    for lang in ("日文", "英文", "韩文"):
+        category_tag = f"[[分类:有官方{lang}文本的干员语音]]"
+        if official_flag[lang] or (is_amiya_form and category_tag in old_words):
+            content += category_tag
     content += "</noinclude>"
 
     return content
 
 
-def _set_amiya_default_type(charword_table: CharWordTable) -> None:
-    """升变阿米娅在 charDefaultTypeDict 里没有记录,按日语处理。"""
-    if charword_table.char_default_type_dict is None:
-        charword_table.char_default_type_dict = {}
-    charword_table.char_default_type_dict["char_1001_amiya2"] = "JP"
-    charword_table.char_default_type_dict["char_1037_amiya3"] = "JP"
+def _amiya_forms_with_skin_voice(
+    skin_table: SkinTable, charword_table: CharWordTable
+) -> list[tuple[str, str]]:
+    voice_lang_dict = charword_table.voice_lang_dict or {}
+    voiced_forms = {
+        skin.tmpl_id
+        for skin in (skin_table.char_skins or {}).values()
+        if skin.voice_id in voice_lang_dict
+    }
+    return [(key, name) for key, name in AMIYA_FORMS.items() if key in voiced_forms]
 
 
 async def create_charword(
@@ -365,7 +424,6 @@ async def create_charword(
     skin_table: SkinTable,
     charword_table: CharWordTable,
 ) -> None:
-    _set_amiya_default_type(charword_table)
     lt = LangType(charword_table)
     voice_lang_dict = charword_table.voice_lang_dict or {}
     for char_id, char_name in char_list:
@@ -415,7 +473,6 @@ async def update_charword(
     charword_table_kr: CharWordTable | None,
     charword_table_tw: CharWordTable | None,
 ) -> None:
-    _set_amiya_default_type(charword_table)
     lt = LangType(charword_table)
     voice_lang_dict = charword_table.voice_lang_dict or {}
     targets = _updatable(char_list, voice_lang_dict)
@@ -470,6 +527,11 @@ async def run(
         if name + "/语音记录" in charword_page_list:
             continue
         char_list.append((char_id, name.strip()))
+    char_list.extend(
+        (char_id, name)
+        for char_id, name in _amiya_forms_with_skin_voice(skin_table, charword_table)
+        if name + "/语音记录" not in charword_page_list
+    )
 
     await create_charword(wiki, char_list, skin_table, charword_table)
 
@@ -485,7 +547,8 @@ async def update(
     # charword_table_tw: Annotated[CharWordTable, table("charword_table", "TW")],
     skin_table: Annotated[SkinTable, table("skin_table")],
 ) -> None:
-    char_list: list[tuple[str, str]] = []
+    # 先写入升变页，再从普通阿米娅页移除曾放错位置的时装语音。
+    char_list = _amiya_forms_with_skin_voice(skin_table, charword_table)
     for char_id, char in character_table.items():
         if char.profession == "TRAP" or char.profession == "TOKEN":
             continue
@@ -498,9 +561,6 @@ async def update(
         ]:
             continue
         char_list.append((char_id, (char.name or "").strip()))
-    # char_list.append(('char_1001_amiya2', '阿米娅(近卫)'))
-    # char_list.append(('char_1037_amiya3', '阿米娅(医疗)'))
-
     await update_charword(
         wiki,
         char_list,
