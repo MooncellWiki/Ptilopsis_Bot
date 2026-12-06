@@ -13,6 +13,7 @@ from pydantic import Field
 
 from ptilopsis.config import get_settings
 from ptilopsis.gamedata._base import GameDataModel
+from ptilopsis.gamedata.story_review_table import StoryReviewGroupClientData
 from ptilopsis.jobs.params import (
     CharacterTable,
     RoguelikeTopicTable,
@@ -31,6 +32,7 @@ RULES_PATH = Path(__file__).with_name("story_rules.json")
 
 class Variation(GameDataModel):
     id: str
+    name: str | None = None
 
 
 class StoryEntry(GameDataModel):
@@ -55,6 +57,7 @@ class ManualRow(GameDataModel):
 
 
 class ManualGroup(GameDataModel):
+    group_name: str = ""
     story_type: str | None = None
     group_datas: list[ManualRow]
 
@@ -207,6 +210,36 @@ def _sandbox_stories(table: SandboxPermTable) -> Iterator[Script]:
                     )
 
 
+def _review_entries(
+    group_id: str, group: StoryReviewGroupClientData, rules: StoryRules
+) -> list[StoryEntry]:
+    overrides = {
+        story_id: patch.model_dump(by_alias=True, exclude_unset=True)
+        for story_id, patch in rules.override.get(group_id, {}).items()
+    }
+    entries = [
+        StoryEntry.model_validate(
+            entry.model_dump(by_alias=True) | overrides.get(entry.story_id or "", {})
+        )
+        for entry in group.info_unlock_datas or ()
+    ]
+    for extra in rules.append.values():
+        if extra.story_group != group_id or any(
+            entry.story_id == extra.story_id for entry in entries
+        ):
+            continue
+        index = next(
+            (
+                i
+                for i, entry in enumerate(entries)
+                if entry.story_sort >= extra.story_sort
+            ),
+            len(entries),
+        )
+        entries.insert(index, extra)
+    return entries
+
+
 def build_catalog(
     review: StoryReviewTable,
     characters: CharacterTable,
@@ -230,31 +263,7 @@ def build_catalog(
     stories: dict[str, Script] = {}
     metadata: dict[str, tuple[str, str]] = {}
     for group_id, group in review.items():
-        overrides = {
-            story_id: patch.model_dump(by_alias=True, exclude_unset=True)
-            for story_id, patch in rules.override.get(group_id, {}).items()
-        }
-        entries = [
-            StoryEntry.model_validate(
-                entry.model_dump(by_alias=True)
-                | overrides.get(entry.story_id or "", {})
-            )
-            for entry in group.info_unlock_datas or ()
-        ]
-        for extra in rules.append.values():
-            if extra.story_group != group_id or any(
-                entry.story_id == extra.story_id for entry in entries
-            ):
-                continue
-            index = next(
-                (
-                    i
-                    for i, entry in enumerate(entries)
-                    if entry.story_sort >= extra.story_sort
-                ),
-                len(entries),
-            )
-            entries.insert(index, extra)
+        entries = _review_entries(group_id, group, rules)
         kind = rules.act_type.get(group.act_type, "")
         group_name = group.name or group_id
         memory = MEMORY_GROUP.fullmatch(group_id)
@@ -345,6 +354,14 @@ def build_catalog(
     )
 
 
+async def _load_story_rules() -> StoryRules:
+    rules_path = get_settings().story_rules_path or RULES_PATH
+    return StoryRules.model_validate_json(await anyio.Path(rules_path).read_bytes())
+
+
+Rules = Annotated[StoryRules, Depends(_load_story_rules)]
+
+
 async def _load_catalog(
     wiki: Wiki,
     review: StoryReviewTable,
@@ -352,9 +369,8 @@ async def _load_catalog(
     stages: StageTable,
     roguelike: RoguelikeTopicTable,
     sandbox: SandboxPermTable,
+    rules: Rules,
 ) -> StoryCatalog:
-    rules_path = get_settings().story_rules_path or RULES_PATH
-    rules = StoryRules.model_validate_json(await anyio.Path(rules_path).read_bytes())
     rows = await wiki.cargo_rows(
         "story", "_pageName=title,textPath,storyType,storyGroup", order_by="_pageID,_ID"
     )

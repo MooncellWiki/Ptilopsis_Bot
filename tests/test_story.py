@@ -17,7 +17,7 @@ from ptilopsis.jobs._story_wikitext import (
     add_story_fields,
     render_story,
 )
-from ptilopsis.jobs.story import _sync_story
+from ptilopsis.jobs.story import _sync_story, navigation
 from ptilopsis.utils.wiki import PageRevision, Wiki
 
 
@@ -273,3 +273,77 @@ def test_display_titles_use_wiki_overrides_and_unambiguous_game_names() -> None:
     assert titles.for_page("新页", "obt/guide/unsafe") is None
     assert titles.for_page("W2G/BEG", prologue_path) == "序章·上"
     assert titles.for_page("EP09/ENTRY", prologue_path) == "EP09 前情提要"
+
+
+@pytest.mark.anyio
+async def test_navigation_updates_existing_template_from_the_shared_catalog() -> None:
+    rules = StoryRules.model_validate_json(RULES_PATH.read_bytes())
+    intro = "obt/main/intro"
+    event = "activities/test/entry"
+    hidden = "activities/test/hidden"
+    review = StoryReviewTable.validate_python(
+        {
+            "main_0": {
+                "name": "序章",
+                "actType": "MAIN_STORY",
+                "infoUnlockDatas": [
+                    {
+                        "storyCode": "0-1",
+                        "storyName": "测试",
+                        "avgTag": "行动前",
+                        "storyTxt": intro,
+                    }
+                ],
+            },
+            "act_test": {
+                "name": "测试活动",
+                "actType": "ACTIVITY_STORY",
+                "infoUnlockDatas": [
+                    {
+                        "storyCode": "EV-1",
+                        "storyName": "开场",
+                        "avgTag": "幕间",
+                        "storyTxt": event,
+                    },
+                    {
+                        "storyCode": "EV-2",
+                        "storyName": "隐藏",
+                        "avgTag": "幕间",
+                        "storyTxt": hidden,
+                        "storyCanShow": -1,
+                    },
+                ],
+            },
+        }
+    )
+    stages = StageTable()
+    roguelike = RoguelikeTopicTable()
+    sandbox = SandboxPermTable()
+    catalog = build_catalog(
+        review,
+        {},
+        rules,
+        {intro: {"现有序章页"}},
+        set(),
+        stages=stages,
+        roguelike=roguelike,
+        sandbox=sandbox,
+    )
+    titles = build_display_titles(
+        {}, review, StoryReviewMetaTable(), roguelike, sandbox
+    )
+    template = revision("模板:剧情导航", "既有模板")
+    wiki = CaptureWiki(template)
+    await navigation.func(
+        wiki, catalog, rules, titles, review, stages, roguelike, sandbox
+    )
+    [edit] = wiki.edits
+    assert (edit["title"], edit["baserevid"]) == (template.title, template.revid)
+    assert edit["nocreate"]
+    text = edit["text"]
+    assert "wikitable nodesktop" in text
+    assert "{{Navbox|child" in text
+    assert text.count("[[现有序章页|0-1 测试 行动前]]") == 2
+    assert text.count("[[EV-1 开场/NBT|EV-1 开场]]") == 2
+    assert "EV-2" not in text
+    assert "{{{nocat|no}}}" in text

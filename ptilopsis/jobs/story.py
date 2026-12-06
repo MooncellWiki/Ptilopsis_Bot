@@ -6,14 +6,21 @@ from pathlib import Path
 import anyio
 
 from ptilopsis.config import get_settings
-from ptilopsis.jobs._story_catalog import Catalog, Script, script_path, title_key
+from ptilopsis.jobs._story_catalog import Catalog, Rules, Script, script_path, title_key
 from ptilopsis.jobs._story_display_titles import DisplayTitles
+from ptilopsis.jobs._story_navigation import build_navigation
 from ptilopsis.jobs._story_wikitext import (
     SUBPAGE_REQUIRED,
     add_display_title,
     add_story_fields,
     render_story,
     replace_story_script,
+)
+from ptilopsis.jobs.params import (
+    RoguelikeTopicTable,
+    SandboxPermTable,
+    StageTable,
+    StoryReviewTable,
 )
 from ptilopsis.log import logger
 from ptilopsis.utils.data import GameData
@@ -173,3 +180,25 @@ async def publish_scripts(wiki: Wiki, catalog: Catalog, titles: DisplayTitles) -
     if not exports:
         raise SkipJob(f"{directory} 没有可发布的剧本")
     await _sync_pages(wiki, catalog, exports=exports, titles=titles)
+
+
+@job
+async def navigation(
+    wiki: Wiki,
+    catalog: Catalog,
+    rules: Rules,
+    titles: DisplayTitles,
+    review: StoryReviewTable,
+    stages: StageTable,
+    roguelike: RoguelikeTopicTable,
+    sandbox: SandboxPermTable,
+) -> None:
+    """更新剧情导航模板的主线、活动和玩法剧情索引。"""
+    title = "模板:剧情导航"
+    text = build_navigation(catalog, rules, titles, review, stages, roguelike, sandbox)
+    if text is None:
+        raise SkipJob("游戏数据缺少主线或活动剧情，跳过剧情导航更新")
+    current = (await wiki.read_revisions([title])).get(title)
+    if current is None or current.redirect or current.contentmodel != "wikitext":
+        raise SkipJob("剧情导航模板不存在或无法编辑")
+    await wiki.edit_revision(current, text, "更新剧情导航", bot=False)

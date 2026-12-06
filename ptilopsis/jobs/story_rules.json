@@ -27,6 +27,14 @@
         "avgTag": "行动后"
       }
     },
+    "main_6": {
+      "main_6_level_st_06-02": {
+        "storyName": "没有火，没有光"
+      },
+      "main_6_level_main_06-14_beg": {
+        "storyName": "黑兔子，白兔子"
+      }
+    },
     "main_15": {
       "main_15_level_main_15-15_end_variation01": {
         "storyCanShow": -1

@@ -209,7 +209,9 @@ ptil relic
 [story_display_titles.json](ptilopsis/jobs/story_display_titles.json) 保存 52 个 Wiki 显示名特例，
 建页时优先使用。
 
-通过带参数的 `ptil` workflow 手动选 `story`。在本地可用下列命令预演。
+`story.navigation` 用同一份剧情目录更新 `模板:剧情导航`，生成移动端表格和桌面端 Navbox。
+`story` 模式依次运行 `story.pages` 和 `story.navigation`。在 workflow 中可手动选 `story`，
+也可单独指定 `story.navigation` 只更新模板。以下命令可在本地预演。
 
 ```bash
 uv run ptil --check --force --dev story
