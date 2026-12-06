@@ -1,15 +1,25 @@
 """把国服剧情回顾表和 Wiki 特例合成剧情页目录。"""
 
 import re
+from collections import defaultdict
+from collections.abc import Iterator
 from dataclasses import dataclass
+from itertools import chain
 from pathlib import Path
 from typing import Annotated
 
 import anyio
+from pydantic import Field
 
 from ptilopsis.config import get_settings
 from ptilopsis.gamedata._base import GameDataModel
-from ptilopsis.jobs.params import CharacterTable, StoryReviewTable
+from ptilopsis.jobs.params import (
+    CharacterTable,
+    RoguelikeTopicTable,
+    SandboxPermTable,
+    StageTable,
+    StoryReviewTable,
+)
 from ptilopsis.log import logger
 from ptilopsis.utils.di import Depends
 from ptilopsis.utils.wiki import Wiki
@@ -50,7 +60,8 @@ class ManualGroup(GameDataModel):
 
 
 class StoryRules(GameDataModel):
-    act_code: dict[str, str]
+    derive_from_gamedata: bool = False
+    act_code: dict[str, str] = Field(default_factory=dict)
     act_type: dict[str, str]
     avg_tag: dict[str, str]
     append: dict[str, StoryEntry]
@@ -88,14 +99,16 @@ def valid_script_path(path: str) -> bool:
     )
 
 
-def _title(entry: StoryEntry, rules: StoryRules, group_id: str) -> str | None:
+def _title(
+    entry: StoryEntry, avg_tags: dict[str, str], activity_code: str | None
+) -> str | None:
     name = (entry.story_name or "").strip()
-    if prefix := rules.act_code.get(group_id):
-        return f"{prefix}-ST{entry.story_sort:g} {name}/NBT"
+    if activity_code:
+        return f"{activity_code}-ST{entry.story_sort:g} {name}/NBT"
     if not entry.story_code or not entry.avg_tag:
         return None
     code = entry.story_code.strip()
-    subpage = rules.avg_tag.get(entry.avg_tag, entry.avg_tag)
+    subpage = avg_tags.get(entry.avg_tag, entry.avg_tag)
     if entry.story_review_type == "SP":
         return f"{code}/{subpage}"
     title = f"{code} {name}".strip() + f"/{subpage}"
@@ -113,18 +126,107 @@ def _script(
     return Script(path, title, kind, group)
 
 
+def _activity_codes(review: StoryReviewTable, stages: StageTable) -> dict[str, str]:
+    prefixes: dict[str, set[str]] = defaultdict(set)
+    for stage_id, stage in (stages.stages or {}).items():
+        group_id = stage_id.partition("_")[0]
+        group = review.get(group_id)
+        if group is None or group.act_type != "MINI_STORY":
+            continue
+        prefix, separator, _ = (stage.code or "").partition("-")
+        if prefix and separator:
+            prefixes[group_id].add(prefix)
+    return {
+        group_id: next(iter(codes))
+        for group_id, codes in prefixes.items()
+        if len(codes) == 1
+    }
+
+
+def _roguelike_stories(table: RoguelikeTopicTable) -> Iterator[Script]:
+    for topic_id, topic in (table.topics or {}).items():
+        topic_number = re.fullmatch(r"rogue_([1-9][0-9]*)", topic_id)
+        details = (table.details or {}).get(topic_id)
+        if (
+            not topic_number
+            or not topic.name
+            or not details
+            or not details.archive_comp
+        ):
+            continue
+        endbook = details.archive_comp.endbook
+        if not endbook:
+            continue
+        number = topic_number[1]
+        for ending in (endbook.endbook or {}).values():
+            ending_number = re.fullmatch(
+                rf"ro{number}_ending_([1-9][0-9]*)", ending.ending_id or ""
+            )
+            path = script_path(ending.avg_id or "").lower()
+            if ending.has_avg and ending_number and valid_script_path(path):
+                yield Script(
+                    path, f"RO{number}-END-{ending_number[1]}/NBT", "剧情", topic.name
+                )
+
+
+def _sandbox_stories(table: SandboxPermTable) -> Iterator[Script]:
+    if table.detail is None:
+        return
+    details = (table.detail.sandbox_v2 or {}) | (table.detail.sandbox_v3 or {})
+    for topic_id, topic in (table.basic_info or {}).items():
+        topic_number = re.fullmatch(r"sandbox_([1-9][0-9]*)", topic_id)
+        detail = details.get(topic_id)
+        if not topic_number or not topic.topic_name or not detail:
+            continue
+        prefix = f"RA{topic_number[1]}"
+        special = {"sandbox_2_xb2smy": "SP-1", "sandbox_2_xb2amy": "SP-2"}
+        for quest in (detail.archive_quest_data or {}).values():
+            for avg in quest.avg_data_list or ():
+                path = script_path(avg.avg_id or "").lower()
+                if not valid_script_path(path):
+                    continue
+                filename = path.rsplit("/", 1)[-1]
+                if filename == f"{topic_id}_entry":
+                    yield Script(path, f"{prefix}/ENTRY", "剧情", topic.topic_name)
+                elif number := re.fullmatch(
+                    rf"{topic_id}_ending_([1-9][0-9]*)", filename
+                ):
+                    yield Script(
+                        path, f"{prefix}-END-{number[1]}/NBT", "剧情", topic.topic_name
+                    )
+                elif number := re.fullmatch(rf"{topic_id}_([1-9][0-9]*)", filename):
+                    yield Script(
+                        path, f"{prefix}-ST{number[1]}/NBT", "剧情", topic.topic_name
+                    )
+                elif filename in special:
+                    yield Script(
+                        path,
+                        f"{prefix}-{special[filename]}/NBT",
+                        "剧情",
+                        topic.topic_name,
+                    )
+
+
 def build_catalog(
     review: StoryReviewTable,
     characters: CharacterTable,
     rules: StoryRules,
     published: dict[str, set[str]],
     complete: set[str],
+    *,
+    stages: StageTable,
+    roguelike: RoguelikeTopicTable,
+    sandbox: SandboxPermTable,
 ) -> StoryCatalog:
     char_names = {
         char_id.split("_", 2)[2]: char.name
         for char_id, char in characters.items()
         if char_id.startswith("char_") and char_id.count("_") >= 2 and char.name
     }
+    inferred_codes = (
+        _activity_codes(review, stages) if rules.derive_from_gamedata else {}
+    )
+    activity_codes = inferred_codes | rules.act_code
     stories: dict[str, Script] = {}
     metadata: dict[str, tuple[str, str]] = {}
     for group_id, group in review.items():
@@ -178,7 +280,7 @@ def build_catalog(
             metadata[path] = (kind, group_name)
             if entry.story_can_show == -1:
                 continue
-            if naming := _title(entry, rules, group_id):
+            if naming := _title(entry, rules.avg_tag, activity_codes.get(group_id)):
                 story = _script(
                     path,
                     naming,
@@ -188,6 +290,26 @@ def build_catalog(
                 )
                 stories[path] = story
 
+    manual_paths = {
+        script_path(entry.story_txt or "")
+        for groups in rules.navigation.values()
+        for group in groups
+        for row in group.group_datas
+        for entry in row.info_unlock_datas
+    }
+    archive_stories = (
+        chain(_roguelike_stories(roguelike), _sandbox_stories(sandbox))
+        if rules.derive_from_gamedata
+        else ()
+    )
+    for script in archive_stories:
+        if script.path in manual_paths:
+            continue
+        kind, group = metadata.get(script.path, (script.kind, script.group))
+        stories[script.path] = _script(
+            script.path, script.title, kind, group, published
+        )
+
     for section, groups in rules.navigation.items():
         default_kind = "主线" if section == "main" else "支线"
         for group in groups:
@@ -196,7 +318,11 @@ def build_catalog(
                     path = script_path(entry.story_txt or "")
                     if entry.story_can_show == -1 or not valid_script_path(path):
                         continue
-                    if title := _title(entry, rules, entry.story_group or ""):
+                    if title := _title(
+                        entry,
+                        rules.avg_tag,
+                        activity_codes.get(entry.story_group or ""),
+                    ):
                         kind, group_name = metadata.get(
                             path,
                             (
@@ -220,7 +346,12 @@ def build_catalog(
 
 
 async def _load_catalog(
-    wiki: Wiki, review: StoryReviewTable, characters: CharacterTable
+    wiki: Wiki,
+    review: StoryReviewTable,
+    characters: CharacterTable,
+    stages: StageTable,
+    roguelike: RoguelikeTopicTable,
+    sandbox: SandboxPermTable,
 ) -> StoryCatalog:
     rules_path = get_settings().story_rules_path or RULES_PATH
     rules = StoryRules.model_validate_json(await anyio.Path(rules_path).read_bytes())
@@ -234,7 +365,16 @@ async def _load_catalog(
             published.setdefault(script_path(path), set()).add(row["title"])
             if row.get("storyType") and row.get("storyGroup"):
                 complete.add(row["title"])
-    return build_catalog(review, characters, rules, published, complete)
+    return build_catalog(
+        review,
+        characters,
+        rules,
+        published,
+        complete,
+        stages=stages,
+        roguelike=roguelike,
+        sandbox=sandbox,
+    )
 
 
 Catalog = Annotated[StoryCatalog, Depends(_load_catalog)]

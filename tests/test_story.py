@@ -4,6 +4,9 @@ from dataclasses import replace
 import pytest
 
 from ptilopsis.gamedata.character_table import CharacterData
+from ptilopsis.gamedata.roguelike_topic_table import RoguelikeTopicTable
+from ptilopsis.gamedata.sandbox_perm_table import SandboxPermTable
+from ptilopsis.gamedata.stage_table import StageTable
 from ptilopsis.gamedata.story_review_table import StoryReviewTable
 from ptilopsis.jobs._story_catalog import RULES_PATH, Script, StoryRules, build_catalog
 from ptilopsis.jobs._story_wikitext import (
@@ -61,6 +64,9 @@ def test_catalog_uses_live_title_review_metadata_and_special_scripts() -> None:
         rules,
         {renamed: {"6-16 黑兔子，白兔子/BEG"}},
         set(),
+        stages=StageTable(),
+        roguelike=RoguelikeTopicTable(),
+        sandbox=SandboxPermTable(),
     )
     story = catalog.stories[variation]
     assert story.title == "15-17 “她”/END/SP1"
@@ -70,6 +76,81 @@ def test_catalog_uses_live_title_review_metadata_and_special_scripts() -> None:
     ending = catalog.stories["obt/roguelike/ro6/level_rogue6_ending_4"]
     assert (ending.title, ending.kind) == ("RO6-END-4/NBT", "剧情")
     assert "obt/roguelike/ro6/level_rogue6_ending_5" not in catalog.stories
+
+
+def test_catalog_derives_ministory_and_archive_pages_from_game_tables() -> None:
+    rules = StoryRules.model_validate_json(RULES_PATH.read_bytes())
+    mini_path = "activities/act4d0/level_act4d0_st01"
+    rogue_path = "obt/roguelike/ro5/level_rogue5_ending_1"
+    sandbox_path = "obt/sandboxperm/sandbox_2/sandbox_2_xb2smy"
+    review = StoryReviewTable.validate_python(
+        {
+            "act4d0": {
+                "name": "战地秘闻",
+                "actType": "MINI_STORY",
+                "infoUnlockDatas": [
+                    {"storyName": "测试幕间", "storySort": 1, "storyTxt": mini_path}
+                ],
+            }
+        }
+    )
+    stages = StageTable.model_validate(
+        {"stages": {"act4d0_01": {"code": "SW-EV-1", "zoneId": "main_1"}}}
+    )
+    roguelike = RoguelikeTopicTable.model_validate(
+        {
+            "topics": {"rogue_5": {"name": "岁的界园志异"}},
+            "details": {
+                "rogue_5": {
+                    "archiveComp": {
+                        "endbook": {
+                            "endbook": {
+                                "endbook_rogue_5_1": {
+                                    "endingId": "ro5_ending_1",
+                                    "avgId": rogue_path.upper(),
+                                    "hasAvg": True,
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+        }
+    )
+    sandbox = SandboxPermTable.model_validate(
+        {
+            "basicInfo": {"sandbox_2": {"topicName": "重启锚点"}},
+            "detail": {
+                "SANDBOX_V3": {
+                    "sandbox_2": {
+                        "archiveQuestData": {
+                            "story_5": {
+                                "avgDataList": [{"avgId": sandbox_path.upper()}]
+                            }
+                        }
+                    }
+                }
+            },
+        }
+    )
+    catalog = build_catalog(
+        review,
+        {},
+        rules,
+        {sandbox_path: {"已有生息演算页"}},
+        set(),
+        stages=stages,
+        roguelike=roguelike,
+        sandbox=sandbox,
+    )
+
+    assert catalog.stories[mini_path].title == "SW-ST1 测试幕间/NBT"
+    assert catalog.stories[rogue_path] == Script(
+        rogue_path, "RO5-END-1/NBT", "剧情", "岁的界园志异"
+    )
+    assert catalog.stories[sandbox_path] == Script(
+        sandbox_path, "已有生息演算页", "剧情", "重启锚点"
+    )
 
 
 STORY = Script(

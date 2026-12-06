@@ -194,14 +194,16 @@ ptil relic
 
 ### 剧情发布（`story`）
 
-`story.pages` 从同一国服资源版本读取剧情回顾表、干员表和剧本。它按 Cargo 的剧本路径识别
+`story.pages` 从同一国服资源版本读取剧情回顾表、干员表、关卡表、玩法档案和剧本。它按 Cargo 的剧本路径识别
 已有页面，保留页面上的正文和已填写的参数，给缺字段的剧情模拟器调用补上
 `文本路径`、`剧情类型` 和 `剧情分组`。剧本内有会被 Wiki 解析掉的字符时，会先创建
 内容模型为 `text` 的 `/data` 子页，剧情页再引用它。
 
 剧情页用 `剧情模拟器` 的 `文本数据` 参数向 StoryPlayer 提供剧本，图片和音频由播放器取用。
-[story_rules.json](ptilopsis/jobs/story_rules.json) 保存幕间编号、分支及特殊剧本的页面映射。
-可用 `PTILOPSIS_STORY_RULES_PATH` 指定同格式的配置。
+[story_rules.json](ptilopsis/jobs/story_rules.json) 保存分支、旧玩法及其他特殊剧本的页面映射。
+幕间活动前缀从关卡编号提取；集成战略结局和常驻生息演算剧情从游戏档案读取。
+可用 `PTILOPSIS_STORY_RULES_PATH` 指定同格式的配置。自定义文件可设置 `deriveFromGamedata: true`
+启用上述推导，`actCode` 和 `navigation` 里的显式规则优先。
 
 [story_display_titles.json](ptilopsis/jobs/story_display_titles.json) 收录
 [旧版覆盖微件修订 445191](https://prts.wiki/w/Special:PermanentLink/445191) 中的显示标题。

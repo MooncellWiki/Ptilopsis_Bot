@@ -1,27 +1,5 @@
 {
-  "actCode": {
-    "act4d0": "SW",
-    "act6d5": "AF",
-    "act7d5": "SA",
-    "act10d5": "SV",
-    "act13d0": "FA",
-    "act15d5": "BH",
-    "act7mini": "PL",
-    "act8mini": "VI",
-    "act9mini": "PS",
-    "act10mini": "TB",
-    "act11mini": "TC",
-    "act12mini": "AW",
-    "act13mini": "BW",
-    "act14mini": "DC",
-    "act15mini": "FD",
-    "act16mini": "TG",
-    "act17mini": "KR",
-    "act18mini": "SE",
-    "act19mini": "FM",
-    "act20mini": "CG",
-    "act21mini": "BD"
-  },
+  "deriveFromGamedata": true,
   "actType": {
     "MINI_STORY": "剧情",
     "ACTIVITY_STORY": "支线",
@@ -230,52 +208,31 @@
           {
             "name": "水月与深蓝之树",
             "infoUnlockDatas": [
-              {"storyReviewType": "SP", "storyId": "ro2_entry", "storyGroup": "ro2", "storySort": 1, "storyCanShow": 1, "storyCode": "RO2-BEG", "storyName": "序章", "storyTxt": "obt/roguelike/ro2/level_rogue2_entry", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro2_end_01", "storyGroup": "ro2", "storySort": 2, "storyCanShow": 1, "storyCode": "RO2-END-1", "storyName": "平凡即是喜乐", "storyTxt": "obt/roguelike/ro2/level_rogue2_ending_1", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro2_end_02", "storyGroup": "ro2", "storySort": 3, "storyCanShow": 1, "storyCode": "RO2-END-2", "storyName": "静谧时代", "storyTxt": "obt/roguelike/ro2/level_rogue2_ending_2", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro2_end_03", "storyGroup": "ro2", "storySort": 4, "storyCanShow": 1, "storyCode": "RO2-END-3", "storyName": "息潮的代价", "storyTxt": "obt/roguelike/ro2/level_rogue2_ending_3", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro2_end_04", "storyGroup": "ro2", "storySort": 5, "storyCanShow": 1, "storyCode": "RO2-END-4", "storyName": "如星空般深蓝", "storyTxt": "obt/roguelike/ro2/level_rogue2_ending_4", "avgTag": "幕间"}
+              {"storyReviewType": "SP", "storyId": "ro2_entry", "storyGroup": "ro2", "storySort": 1, "storyCanShow": 1, "storyCode": "RO2-BEG", "storyName": "序章", "storyTxt": "obt/roguelike/ro2/level_rogue2_entry", "avgTag": "幕间"}
             ]
           },
           {
             "name": "探索者的银凇止境",
             "infoUnlockDatas": [
-              {"storyReviewType": "SP", "storyId": "ro3_entry", "storyGroup": "ro3", "storySort": 1, "storyCanShow": 1, "storyCode": "RO3-BEG", "storyName": "序章", "storyTxt": "obt/roguelike/ro3/level_rogue3_entry", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro3_end_01", "storyGroup": "ro3", "storySort": 2, "storyCanShow": 1, "storyCode": "RO3-END-1", "storyName": "越过群山", "storyTxt": "obt/roguelike/ro3/level_rogue3_ending_1", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro3_end_02", "storyGroup": "ro3", "storySort": 3, "storyCanShow": 1, "storyCode": "RO3-END-2", "storyName": "直至冬夜降临", "storyTxt": "obt/roguelike/ro3/level_rogue3_ending_2", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro3_end_03", "storyGroup": "ro3", "storySort": 4, "storyCanShow": 1, "storyCode": "RO3-END-3", "storyName": "自深处的一瞥", "storyTxt": "obt/roguelike/ro3/level_rogue3_ending_3", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro3_end_04", "storyGroup": "ro3", "storySort": 5, "storyCanShow": 1, "storyCode": "RO3-END-4", "storyName": "终始", "storyTxt": "obt/roguelike/ro3/level_rogue3_ending_4", "avgTag": "幕间"}
+              {"storyReviewType": "SP", "storyId": "ro3_entry", "storyGroup": "ro3", "storySort": 1, "storyCanShow": 1, "storyCode": "RO3-BEG", "storyName": "序章", "storyTxt": "obt/roguelike/ro3/level_rogue3_entry", "avgTag": "幕间"}
             ]
           },
           {
             "name": "萨卡兹的无终奇语",
             "infoUnlockDatas": [
-              {"storyReviewType": "SP", "storyId": "ro4_entry", "storyGroup": "ro4", "storySort": 1, "storyCanShow": 1, "storyCode": "RO4-BEG", "storyName": "序章", "storyTxt": "obt/roguelike/ro4/level_rogue4_entry", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro4_end_01", "storyGroup": "ro4", "storySort": 2, "storyCanShow": 1, "storyCode": "RO4-END-1", "storyName": "憧憬未来", "storyTxt": "obt/roguelike/ro4/level_rogue4_ending_1", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro4_end_02", "storyGroup": "ro4", "storySort": 3, "storyCanShow": 1, "storyCode": "RO4-END-2", "storyName": "双王记", "storyTxt": "obt/roguelike/ro4/level_rogue4_ending_2", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro4_end_03", "storyGroup": "ro4", "storySort": 4, "storyCanShow": 1, "storyCode": "RO4-END-3", "storyName": "天使之城", "storyTxt": "obt/roguelike/ro4/level_rogue4_ending_3", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro4_end_04", "storyGroup": "ro4", "storySort": 5, "storyCanShow": 1, "storyCode": "RO4-END-4", "storyName": "遁入阇那", "storyTxt": "obt/roguelike/ro4/level_rogue4_ending_4", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro4_end_05", "storyGroup": "ro4", "storySort": 6, "storyCanShow": 1, "storyCode": "RO4-END-5", "storyName": "无瑕之日", "storyTxt": "obt/roguelike/ro4/level_rogue4_ending_5", "avgTag": "幕间"}
+              {"storyReviewType": "SP", "storyId": "ro4_entry", "storyGroup": "ro4", "storySort": 1, "storyCanShow": 1, "storyCode": "RO4-BEG", "storyName": "序章", "storyTxt": "obt/roguelike/ro4/level_rogue4_entry", "avgTag": "幕间"}
             ]
           },
           {
             "name": "岁的界园志异",
             "infoUnlockDatas": [
-              {"storyReviewType": "SP", "storyId": "ro5_entry", "storyGroup": "ro5", "storySort": 1, "storyCanShow": 1, "storyCode": "RO5-BEG", "storyName": "序章", "storyTxt": "obt/roguelike/ro5/level_rogue5_entry", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro5_end_01", "storyGroup": "ro5", "storySort": 2, "storyCanShow": 1, "storyCode": "RO5-END-1", "storyName": "依律镇抚", "storyTxt": "obt/roguelike/ro5/level_rogue5_ending_1", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro5_end_02", "storyGroup": "ro5", "storySort": 3, "storyCanShow": 1, "storyCode": "RO5-END-2", "storyName": "长卷留痕", "storyTxt": "obt/roguelike/ro5/level_rogue5_ending_2", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro5_end_03", "storyGroup": "ro5", "storySort": 4, "storyCanShow": 1, "storyCode": "RO5-END-3", "storyName": "黑白入玄", "storyTxt": "obt/roguelike/ro5/level_rogue5_ending_3", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro5_end_04", "storyGroup": "ro5", "storySort": 5, "storyCanShow": 1, "storyCode": "RO5-END-4", "storyName": "无中生有", "storyTxt": "obt/roguelike/ro5/level_rogue5_ending_4", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro5_end_05", "storyGroup": "ro5", "storySort": 6, "storyCanShow": 1, "storyCode": "RO5-END-5", "storyName": "落子无悔", "storyTxt": "obt/roguelike/ro5/level_rogue5_ending_5", "avgTag": "幕间"}
+              {"storyReviewType": "SP", "storyId": "ro5_entry", "storyGroup": "ro5", "storySort": 1, "storyCanShow": 1, "storyCode": "RO5-BEG", "storyName": "序章", "storyTxt": "obt/roguelike/ro5/level_rogue5_entry", "avgTag": "幕间"}
             ]
           },
           {
             "name": "沉沦者的黑流树海",
             "infoUnlockDatas": [
               {"storyReviewType": "SP", "storyId": "ro6_entry", "storyGroup": "ro6", "storySort": 1, "storyCanShow": 1, "storyCode": "RO6-BEG", "storyName": "序章", "storyTxt": "obt/roguelike/ro6/level_rogue6_entry", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro6_end_01", "storyGroup": "ro6", "storySort": 2, "storyCanShow": 1, "storyCode": "RO6-END-1", "storyName": "强制重启", "storyTxt": "obt/roguelike/ro6/level_rogue6_ending_1", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro6_end_02", "storyGroup": "ro6", "storySort": 3, "storyCanShow": 1, "storyCode": "RO6-END-2", "storyName": "维度重构", "storyTxt": "obt/roguelike/ro6/level_rogue6_ending_2", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "ro6_end_03", "storyGroup": "ro6", "storySort": 4, "storyCanShow": 1, "storyCode": "RO6-END-3", "storyName": "纠缠，调和", "storyTxt": "obt/roguelike/ro6/level_rogue6_ending_3", "avgTag": "幕间"},
               {"storyReviewType": "SP", "storyId": "ro6_end_04", "storyGroup": "ro6", "storySort": 5, "storyCanShow": 1, "storyCode": "RO6-END-4", "storyName": "旧日重燃", "storyTxt": "obt/roguelike/ro6/level_rogue6_ending_4", "avgTag": "幕间"},
               {"storyReviewType": "SP", "storyId": "ro6_end_05", "storyGroup": "ro6", "storySort": 6, "storyCanShow": -1, "storyCode": "RO6-END-5", "storyName": "？？？", "storyTxt": "obt/roguelike/ro6/level_rogue6_ending_5", "avgTag": "幕间"}
             ]
@@ -294,28 +251,6 @@
               {"storyReviewType": "SP", "storyId": "sb_end_01", "storyGroup": "sb", "storySort": 2, "storyCanShow": 1, "storyCode": "RA-END-1", "storyName": "结局1", "storyTxt": "activities/act1sandbox/level_act1sandbox_ending_1", "avgTag": "幕间"},
               {"storyReviewType": "SP", "storyId": "sb_end_02", "storyGroup": "sb", "storySort": 3, "storyCanShow": 1, "storyCode": "RA-END-2", "storyName": "结局2", "storyTxt": "activities/act1sandbox/level_act1sandbox_ending_2", "avgTag": "幕间"},
               {"storyReviewType": "SP", "storyId": "sb_end_03", "storyGroup": "sb", "storySort": 4, "storyCanShow": 1, "storyCode": "RA-END-3", "storyName": "结局3", "storyTxt": "activities/act1sandbox/level_act1sandbox_ending_3", "avgTag": "幕间"}
-            ]
-          },
-          {
-            "name": "沙洲遗闻",
-            "infoUnlockDatas": [
-              {"storyReviewType": "SP", "storyId": "sb1_entry", "storyGroup": "sb1", "storySort": 1, "storyCanShow": 1, "storyCode": "RA1", "storyName": "初来乍到", "storyTxt": "obt/sandboxperm/sandbox_1/sandbox_1_entry", "avgTag": "序曲"},
-              {"storyReviewType": "SP", "storyId": "sb1_end_01", "storyGroup": "sb1", "storySort": 2, "storyCanShow": 1, "storyCode": "RA1-END-1", "storyName": "寻宝与援兵", "storyTxt": "obt/sandboxperm/sandbox_1/sandbox_1_ending_1", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "sb1_end_02", "storyGroup": "sb1", "storySort": 3, "storyCanShow": 1, "storyCode": "RA1-END-2", "storyName": "阿尔萨兰的秘密", "storyTxt": "obt/sandboxperm/sandbox_1/sandbox_1_ending_2", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "sb1_st1", "storyGroup": "sb1", "storySort": 4, "storyCanShow": 1, "storyCode": "RA1-ST1", "storyName": "见证往昔", "storyTxt": "obt/sandboxperm/sandbox_1/sandbox_1_1", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "sb1_end_03", "storyGroup": "sb1", "storySort": 5, "storyCanShow": 1, "storyCode": "RA1-END-3", "storyName": "和平的回归", "storyTxt": "obt/sandboxperm/sandbox_1/sandbox_1_ending_3", "avgTag": "幕间"}
-            ]
-          },
-          {
-            "name": "重启锚点",
-            "infoUnlockDatas": [
-              {"storyReviewType": "SP", "storyId": "sb2_entry", "storyGroup": "sb2", "storySort": 1, "storyCanShow": 1, "storyCode": "RA2", "storyName": "可露希尔的任务汇报", "storyTxt": "obt/sandboxperm/sandbox_2/sandbox_2_entry", "avgTag": "序曲"},
-              {"storyReviewType": "SP", "storyId": "sb2_end_01", "storyGroup": "sb2", "storySort": 2, "storyCanShow": 1, "storyCode": "RA2-END-1", "storyName": "希望的升空", "storyTxt": "obt/sandboxperm/sandbox_2/sandbox_2_ending_1", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "sb2_end_02", "storyGroup": "sb2", "storySort": 3, "storyCanShow": 1, "storyCode": "RA2-END-2", "storyName": "家园的样貌", "storyTxt": "obt/sandboxperm/sandbox_2/sandbox_2_ending_2", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "sb2_end_03", "storyGroup": "sb2", "storySort": 4, "storyCanShow": 1, "storyCode": "RA2-END-3", "storyName": "温暖的承诺", "storyTxt": "obt/sandboxperm/sandbox_2/sandbox_2_ending_3", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "sb2_end_04", "storyGroup": "sb2", "storySort": 5, "storyCanShow": 1, "storyCode": "RA2-END-4", "storyName": "一个拥抱可不够", "storyTxt": "obt/sandboxperm/sandbox_2/sandbox_2_ending_4", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "sb2_side_01", "storyGroup": "sb2", "storySort": 6, "storyCanShow": 1, "storyCode": "RA2-SP-1", "storyName": "那不是我", "storyTxt": "obt/sandboxperm/sandbox_2/sandbox_2_xb2smy", "avgTag": "幕间"},
-              {"storyReviewType": "SP", "storyId": "sb2_side_02", "storyGroup": "sb2", "storySort": 7, "storyCanShow": 1, "storyCode": "RA2-SP-2", "storyName": "赠予", "storyTxt": "obt/sandboxperm/sandbox_2/sandbox_2_xb2amy", "avgTag": "幕间"}
             ]
           }
         ]
