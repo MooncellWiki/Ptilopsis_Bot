@@ -7,8 +7,13 @@ from ptilopsis.gamedata.character_table import CharacterData
 from ptilopsis.gamedata.roguelike_topic_table import RoguelikeTopicTable
 from ptilopsis.gamedata.sandbox_perm_table import SandboxPermTable
 from ptilopsis.gamedata.stage_table import StageTable
+from ptilopsis.gamedata.story_review_meta_table import StoryReviewMetaTable
 from ptilopsis.gamedata.story_review_table import StoryReviewTable
 from ptilopsis.jobs._story_catalog import RULES_PATH, Script, StoryRules, build_catalog
+from ptilopsis.jobs._story_display_titles import (
+    DisplayTitleRules,
+    build_display_titles,
+)
 from ptilopsis.jobs._story_wikitext import (
     DATA_REFERENCE,
     add_display_title,
@@ -240,12 +245,50 @@ def test_add_display_title_preserves_an_existing_localized_title() -> None:
 
 @pytest.mark.anyio
 async def test_display_title_migration_writes_story_page_at_its_revision() -> None:
-    body = render_story(STORY, "[Dialog]", subpage=False)
+    prologue_path = "obt/guide/beg/0_welcome_to_guide"
+    archive_path = "obt/roguelike/ro5/level_rogue5_ending_1"
+    rules = DisplayTitleRules(
+        backfill=["W2G/BEG", "G2H/END"],
+        overrides={"EP09/ENTRY": "EP09 前情提要", "人工页": "迁移标题"},
+    )
+    review = StoryReviewTable.validate_python(
+        {
+            "main_0": {
+                "infoUnlockDatas": [
+                    {"storyTxt": prologue_path, "storyName": " 序章·上 "},
+                    {"storyTxt": "obt/guide/conflict", "storyName": "标题一"},
+                    {"storyTxt": "obt/guide/conflict", "storyName": "标题二"},
+                    {"storyTxt": "obt/guide/unsafe", "storyName": "标题|额外参数"},
+                ]
+            }
+        }
+    )
+    archives = StoryReviewMetaTable.model_validate(
+        {
+            "actArchiveResData": {
+                "avgs": {
+                    "ending": {"contentPath": archive_path.upper(), "desc": "依律镇抚"}
+                }
+            }
+        }
+    )
+    titles = build_display_titles(
+        rules, review, archives, RoguelikeTopicTable(), SandboxPermTable()
+    )
+    assert titles.for_page("新页", archive_path) == "依律镇抚"
+    assert titles.for_page("新页", "obt/guide/conflict") is None
+    assert titles.for_page("新页", "obt/guide/unsafe") is None
+    body = render_story(replace(STORY, path=prologue_path), "[Dialog]", subpage=False)
     prologue = revision("W2G/BEG", body)
-    unrecognized = revision("G2H/END", "已有内容")
-    manual = revision("EP09/ENTRY", "{{DISPLAYTITLE:人工标题}}\n" + body)
-    wiki = CaptureWiki(prologue, unrecognized, manual)
-    await display_titles.func(wiki)
-    [edit] = wiki.edits
-    assert edit["title"] == prologue.title and edit["baserevid"] == prologue.revid
-    assert edit["nocreate"] and edit["text"] == "{{DISPLAYTITLE:序章·上}}\n" + body
+    wrong_script = revision("G2H/END", body.replace(prologue_path, STORY.path))
+    override = revision("EP09/ENTRY", body)
+    manual = revision("人工页", "{{DISPLAYTITLE:人工标题}}\n" + body)
+    outside_scope = revision("另一页", body)
+    wiki = CaptureWiki(prologue, wrong_script, override, manual, outside_scope)
+    await display_titles.func(wiki, titles)
+    derived_edit, override_edit = wiki.edits
+    assert derived_edit["title"] == prologue.title
+    assert derived_edit["baserevid"] == prologue.revid
+    assert derived_edit["nocreate"]
+    assert derived_edit["text"] == "{{DISPLAYTITLE:序章·上}}\n" + body
+    assert override_edit["text"] == "{{DISPLAYTITLE:EP09 前情提要}}\n" + body

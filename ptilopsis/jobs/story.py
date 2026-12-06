@@ -1,6 +1,5 @@
 """发布供 StoryPlayer 使用的剧情页。"""
 
-import json
 from collections import Counter
 from pathlib import Path
 
@@ -8,10 +7,13 @@ import anyio
 
 from ptilopsis.config import get_settings
 from ptilopsis.jobs._story_catalog import Catalog, Script, script_path, title_key
+from ptilopsis.jobs._story_display_titles import DisplayTitles
 from ptilopsis.jobs._story_wikitext import (
+    DISPLAY_TITLE,
     SUBPAGE_REQUIRED,
     add_display_title,
     add_story_fields,
+    read_story_path,
     render_story,
     replace_story_script,
 )
@@ -19,12 +21,6 @@ from ptilopsis.log import logger
 from ptilopsis.utils.data import GameData
 from ptilopsis.utils.job import SkipJob, job
 from ptilopsis.utils.wiki import PageRevision, Wiki
-
-DISPLAY_TITLES_PATH = Path(__file__).with_name("story_display_titles.json")
-
-
-async def _read_display_titles() -> dict[str, str]:
-    return json.loads(await anyio.Path(DISPLAY_TITLES_PATH).read_bytes())
 
 
 async def _sync_data_page(
@@ -111,16 +107,16 @@ async def _sync_pages(
     *,
     data: GameData | None = None,
     exports: dict[str, Path] | None = None,
+    titles: DisplayTitles | None = None,
 ) -> None:
-    titles = Counter(title_key(story.title) for story in catalog.stories.values())
-    display_titles = await _read_display_titles()
+    title_counts = Counter(title_key(story.title) for story in catalog.stories.values())
     candidates = []
     for path, story in catalog.stories.items():
         if exports is not None and path not in exports:
             continue
         if exports is None and story.title in catalog.complete:
             continue
-        if path in catalog.ambiguous_paths or titles[title_key(story.title)] > 1:
+        if path in catalog.ambiguous_paths or title_counts[title_key(story.title)] > 1:
             logger.warning(f"剧情标题或路径重复，跳过：{story.title} ({path})")
             continue
         candidates.append(story)
@@ -140,15 +136,16 @@ async def _sync_pages(
             except FileNotFoundError:
                 logger.warning(f"资源版本缺少剧本：{story.path}")
                 continue
-        await _sync_story(
-            wiki, story, current, script, display_titles.get(title_key(story.title))
-        )
+        display_title = titles.for_page(story.title, story.path) if titles else None
+        await _sync_story(wiki, story, current, script, display_title)
 
 
 @job
-async def pages(wiki: Wiki, data: GameData, catalog: Catalog) -> None:
+async def pages(
+    wiki: Wiki, data: GameData, catalog: Catalog, titles: DisplayTitles
+) -> None:
     """从 torappu 建新剧情页并补齐旧页的 Cargo 参数。"""
-    await _sync_pages(wiki, catalog, data=data)
+    await _sync_pages(wiki, catalog, data=data, titles=titles)
 
 
 @job
@@ -165,7 +162,7 @@ def _export_dir() -> Path:
 
 
 @job
-async def publish_scripts(wiki: Wiki, catalog: Catalog) -> None:
+async def publish_scripts(wiki: Wiki, catalog: Catalog, titles: DisplayTitles) -> None:
     """发布指定目录 txtdata/ 下的剧本，用于定向同步已有页面的剧本。"""
     directory = _export_dir() / "txtdata"
     exports = {}
@@ -177,14 +174,26 @@ async def publish_scripts(wiki: Wiki, catalog: Catalog) -> None:
             logger.warning(f"导出目录中有无法匹配剧情页的剧本：{relative}")
     if not exports:
         raise SkipJob(f"{directory} 没有可发布的剧本")
-    await _sync_pages(wiki, catalog, exports=exports)
+    await _sync_pages(wiki, catalog, exports=exports, titles=titles)
 
 
 @job
-async def display_titles(wiki: Wiki) -> None:
-    """给既有剧情页补上从旧播放器迁移的显示标题。"""
-    titles = await _read_display_titles()
-    for title, page in (await wiki.read_revisions(titles)).items():
-        if not page.redirect and page.contentmodel == "wikitext":
-            text = add_display_title(page.text, titles[title])
-            await wiki.edit_revision(page, text, "为剧情页补写显示标题")
+async def display_titles(wiki: Wiki, titles: DisplayTitles) -> None:
+    """给旧播放器曾改过显示标题的剧情页补上 DISPLAYTITLE。"""
+    pages = dict.fromkeys((*titles.rules.backfill, *titles.rules.overrides))
+    for title, page in (await wiki.read_revisions(pages)).items():
+        if (
+            page.redirect
+            or page.contentmodel != "wikitext"
+            or DISPLAY_TITLE.search(page.text)
+        ):
+            continue
+        path = read_story_path(page.text)
+        name = titles.for_page(title, path or "")
+        if not name:
+            logger.warning(
+                f"游戏数据中没有唯一的显示标题：{title} ({path or '无文本路径'})"
+            )
+            continue
+        text = add_display_title(page.text, name)
+        await wiki.edit_revision(page, text, "为剧情页补写显示标题")
