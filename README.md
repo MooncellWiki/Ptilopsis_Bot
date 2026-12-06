@@ -205,11 +205,9 @@ ptil relic
 可用 `PTILOPSIS_STORY_RULES_PATH` 指定同格式的配置。自定义文件可设置 `deriveFromGamedata: true`
 启用上述推导，`actCode` 和 `navigation` 里的显式规则优先。
 
-新剧情页按文本路径从剧情回顾表和玩法档案取显示标题，Wiki 特例优先。
-[story_display_titles.json](ptilopsis/jobs/story_display_titles.json) 保存
-[旧版覆盖微件修订 445191](https://prts.wiki/w/Special:PermanentLink/445191) 的 624 个迁移目标
-以及需要保留的 Wiki 显示名。`story.display_titles` 只给这批已有页面补写
-`{{DISPLAYTITLE:序章·上}}` 这样的语法，并保留页面已经设置的显示标题。
+新剧情页按文本路径从剧情回顾表和玩法档案取显示标题。
+[story_display_titles.json](ptilopsis/jobs/story_display_titles.json) 保存 52 个 Wiki 显示名特例，
+建页时优先使用。
 
 通过带参数的 `ptil` workflow 手动选 `story`。在本地可用下列命令预演。
 

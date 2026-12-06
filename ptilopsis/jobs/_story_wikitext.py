@@ -26,21 +26,6 @@ def add_display_title(source: str, title: str) -> str:
     return f"{{{{DISPLAYTITLE:{title}}}}}\n{source}"
 
 
-def read_story_path(source: str) -> str | None:
-    """读取旧页上唯一的剧情模拟器调用的文本路径。"""
-    calls = list(STORY_HEAD.finditer(source))
-    if len(calls) != 1:
-        return None
-    paths = [
-        script_path(match[2])
-        for match in METADATA.finditer(calls[0]["params"])
-        if match[1] == "文本路径"
-    ]
-    if len(paths) == 1:
-        return paths[0] or None
-    return None
-
-
 def _fields(story: Script) -> dict[str, str]:
     return {"文本路径": story.path, "剧情类型": story.kind, "剧情分组": story.group}
 

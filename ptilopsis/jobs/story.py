@@ -9,11 +9,9 @@ from ptilopsis.config import get_settings
 from ptilopsis.jobs._story_catalog import Catalog, Script, script_path, title_key
 from ptilopsis.jobs._story_display_titles import DisplayTitles
 from ptilopsis.jobs._story_wikitext import (
-    DISPLAY_TITLE,
     SUBPAGE_REQUIRED,
     add_display_title,
     add_story_fields,
-    read_story_path,
     render_story,
     replace_story_script,
 )
@@ -175,25 +173,3 @@ async def publish_scripts(wiki: Wiki, catalog: Catalog, titles: DisplayTitles) -
     if not exports:
         raise SkipJob(f"{directory} 没有可发布的剧本")
     await _sync_pages(wiki, catalog, exports=exports, titles=titles)
-
-
-@job
-async def display_titles(wiki: Wiki, titles: DisplayTitles) -> None:
-    """给旧播放器曾改过显示标题的剧情页补上 DISPLAYTITLE。"""
-    pages = dict.fromkeys((*titles.rules.backfill, *titles.rules.overrides))
-    for title, page in (await wiki.read_revisions(pages)).items():
-        if (
-            page.redirect
-            or page.contentmodel != "wikitext"
-            or DISPLAY_TITLE.search(page.text)
-        ):
-            continue
-        path = read_story_path(page.text)
-        name = titles.for_page(title, path or "")
-        if not name:
-            logger.warning(
-                f"游戏数据中没有唯一的显示标题：{title} ({path or '无文本路径'})"
-            )
-            continue
-        text = add_display_title(page.text, name)
-        await wiki.edit_revision(page, text, "为剧情页补写显示标题")

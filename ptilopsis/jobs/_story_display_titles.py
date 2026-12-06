@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import Annotated
 
 import anyio
+from pydantic import TypeAdapter
 
-from ptilopsis.gamedata._base import GameDataModel
 from ptilopsis.jobs._story_catalog import script_path, title_key
 from ptilopsis.jobs.params import (
     RoguelikeTopicTable,
@@ -23,18 +23,13 @@ DISPLAY_TITLES_PATH = Path(__file__).with_name("story_display_titles.json")
 WIKITEXT_SYNTAX = re.compile(r"[{}\[\]|<>\r\n]|~{3,}")
 
 
-class DisplayTitleRules(GameDataModel):
-    backfill: list[str]
-    overrides: dict[str, str]
-
-
 @dataclass(frozen=True)
 class StoryDisplayTitles:
-    rules: DisplayTitleRules
+    overrides: dict[str, str]
     names: dict[str, str]
 
     def for_page(self, page: str, path: str) -> str | None:
-        return self.rules.overrides.get(title_key(page)) or self.names.get(
+        return self.overrides.get(title_key(page)) or self.names.get(
             script_path(path.lower())
         )
 
@@ -71,7 +66,7 @@ def _archive_entries(
 
 
 def build_display_titles(
-    rules: DisplayTitleRules,
+    overrides: dict[str, str],
     review: StoryReviewTable,
     archives: StoryReviewMetaTable,
     roguelike: RoguelikeTopicTable,
@@ -89,7 +84,7 @@ def build_display_titles(
             [name] = candidates
             if not WIKITEXT_SYNTAX.search(name):
                 names[path] = name
-    return StoryDisplayTitles(rules, names)
+    return StoryDisplayTitles(overrides, names)
 
 
 async def _load_display_titles(
@@ -98,10 +93,10 @@ async def _load_display_titles(
     roguelike: RoguelikeTopicTable,
     sandbox: SandboxPermTable,
 ) -> StoryDisplayTitles:
-    rules = DisplayTitleRules.model_validate_json(
+    overrides = TypeAdapter(dict[str, str]).validate_json(
         await anyio.Path(DISPLAY_TITLES_PATH).read_bytes()
     )
-    return build_display_titles(rules, review, archives, roguelike, sandbox)
+    return build_display_titles(overrides, review, archives, roguelike, sandbox)
 
 
 DisplayTitles = Annotated[StoryDisplayTitles, Depends(_load_display_titles)]
