@@ -784,7 +784,7 @@ def build_level_info(
     not_count_list: NotCountList,
     *,
     use_countdown: bool = False,
-    difficulty: int = LevelDataDifficulty.NONE,
+    difficulty: int = LevelDataDifficulty.NORMAL,
 ) -> LevelInfoView:
     enemy_count_text, min_time = analyze_level_waves(
         level, not_count_list, difficulty=difficulty
@@ -838,9 +838,11 @@ def _difficulty_mask(value: str) -> int:
 
 
 def enemy_wave_difficulty(
-    stage_id: str, stage: StageData | None, activity_table: ActivityTable
+    stage_id: str,
+    stage: StageData | RoguelikeGameStageData | None,
+    activity_table: ActivityTable | None = None,
 ) -> int:
-    activity = activity_table.activity
+    activity = activity_table.activity if activity_table is not None else None
     if activity is not None:
         for multiplayer in (activity.multiplay_v3 or {}).values():
             stage_map = (multiplayer.map_data_dict or {}).get(stage_id)
@@ -1458,6 +1460,8 @@ def build_campaign_stage(
     level: LevelData | None,
     not_count_list: NotCountList,
     compile_rich_text: Callable[[str], str],
+    *,
+    enemy_difficulty: int,
 ) -> CampaignStageView:
     stages = table.stages or {}
     unlock_conditions = []
@@ -1514,7 +1518,11 @@ def build_campaign_stage(
         difficulty=stage.difficulty,
         unlock_condition=", ".join(unlock_conditions),
         zone=zone,
-        level=build_level_info(level, not_count_list) if level is not None else None,
+        level=(
+            build_level_info(level, not_count_list, difficulty=enemy_difficulty)
+            if level is not None
+            else None
+        ),
         description=description,
         ap_cost=stage.ap_cost,
         rewards=rewards,
@@ -1563,6 +1571,8 @@ def build_roguelike_stage(
     level: LevelData | None,
     not_count_list: NotCountList,
     compile_rich_text: Callable[[str], str],
+    *,
+    enemy_difficulty: int = LevelDataDifficulty.NORMAL,
 ) -> BasicStageView:
     view = BasicStageView(
         heading="普通",
@@ -1574,7 +1584,11 @@ def build_roguelike_stage(
         unlock_condition="—",
         recommended_level="—",
         zone="—",
-        level=build_level_info(level, not_count_list) if level is not None else None,
+        level=(
+            build_level_info(level, not_count_list, difficulty=enemy_difficulty)
+            if level is not None
+            else None
+        ),
         description=compile_rich_text(
             _require(stage.description, "description").replace("\\n", "<br/>")
         ),
@@ -2190,7 +2204,7 @@ def _build_enemy_views(
     enemy_levels: EnemyLevelIndex,
     flag_skip0: bool = False,
     *,
-    difficulty: int = LevelDataDifficulty.NONE,
+    difficulty: int = LevelDataDifficulty.NORMAL,
 ) -> list[EnemyView]:
     return build_enemies(
         level,
@@ -2466,6 +2480,8 @@ async def run_campaign(
                 logger.info(f"Cannot find level data of {stage_page_name}.")
                 continue
 
+        stage_id = _require(stage.stage_id, "stageId")
+        enemy_difficulty = enemy_wave_difficulty(stage_id, stage)
         campaign_stage = build_campaign_stage(
             stage,
             stage_table,
@@ -2476,9 +2492,12 @@ async def run_campaign(
             level,
             not_count_list,
             rts.compile,
+            enemy_difficulty=enemy_difficulty,
         )
         enemies = (
-            _build_enemy_views(level, enemy_handbook_table, enemy_levels)
+            _build_enemy_views(
+                level, enemy_handbook_table, enemy_levels, difficulty=enemy_difficulty
+            )
             if level is not None
             else None
         )
@@ -2493,7 +2512,6 @@ async def run_campaign(
             if level is not None
             else []
         )
-        stage_id = _require(stage.stage_id, "stageId")
         progress_rows = []
         for r in campaigns[stage_id].break_ladders or []:
             progress_rows.append(
@@ -2694,7 +2712,10 @@ async def run_rogue_like(
                 logger.info(f"Cannot find level data of {stage_page_name}.")
                 continue
 
-        normal_stage = build_roguelike_stage(stage, level, not_count_list, rts.compile)
+        enemy_difficulty = enemy_wave_difficulty(stage_key, stage)
+        normal_stage = build_roguelike_stage(
+            stage, level, not_count_list, rts.compile, enemy_difficulty=enemy_difficulty
+        )
         linked_stages = [
             k for k, s in rogue_stages.items() if s.linked_stage_id == stage_key
         ]
@@ -2707,7 +2728,9 @@ async def run_rogue_like(
         else:
             assault_stage = None
         enemies = (
-            _build_enemy_views(level, enemy_handbook_table, enemy_levels)
+            _build_enemy_views(
+                level, enemy_handbook_table, enemy_levels, difficulty=enemy_difficulty
+            )
             if level is not None
             else None
         )

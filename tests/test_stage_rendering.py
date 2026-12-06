@@ -2,25 +2,35 @@ import copy
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from pydantic import TypeAdapter
 
 from ptilopsis.gamedata.activity_table import ActivityTable
 from ptilopsis.gamedata.building_data import BuildingData
+from ptilopsis.gamedata.campaign_table import CampaignTable
 from ptilopsis.gamedata.character_table import CharacterData, CharacterTable
 from ptilopsis.gamedata.enemy_database import EnemyDatabase, EnemyDatabaseEnemyLevel
-from ptilopsis.gamedata.enemy_handbook_table import EnemyHandBookData
+from ptilopsis.gamedata.enemy_handbook_table import (
+    EnemyHandBookData,
+    EnemyHandBookDataGroup,
+)
 from ptilopsis.gamedata.enemy_util import index_enemy_levels
 from ptilopsis.gamedata.item_table import InventoryData
 from ptilopsis.gamedata.level_data import LevelData
-from ptilopsis.gamedata.roguelike_topic_table import RoguelikeGameStageData
+from ptilopsis.gamedata.roguelike_topic_table import (
+    RoguelikeGameStageData,
+    RoguelikeTopicTable,
+)
 from ptilopsis.gamedata.sandbox_perm_table import SandboxV2StageData
 from ptilopsis.gamedata.skill_table import SkillDataBundle, SkillTable
 from ptilopsis.gamedata.stage_table import StageData, StageTable
 from ptilopsis.gamedata.zone_table import ZoneTable
 from ptilopsis.jobs.stage import (
+    ROGUE_TOPIC,
     BasicPageView,
     BasicStageView,
     CampaignPageView,
@@ -46,6 +56,8 @@ from ptilopsis.jobs.stage import (
     render_campaign_page,
     render_normal_page,
     render_roguelike_page,
+    run_campaign,
+    run_rogue_like,
 )
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures" / "stage"
@@ -271,6 +283,111 @@ def test_multiplay_page_counts_difficulty_waves(
     if mode == "DIFFICULTY":
         assert "|敌人2数量下限=2\n" in source
         assert "|敌人3数量下限=1\n" in source
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("mode", "difficulty", "mask"),
+    [("campaign", "SIX_STAR", "SIX_STAR"), ("roguelike", "NONE", "NORMAL")],
+)
+async def test_special_stage_job_counts_difficulty_waves(
+    mode: str, difficulty: str, mask: str
+) -> None:
+    metadata = {
+        "code": "T-1",
+        "name": "测试关卡",
+        "levelId": "test/level",
+        "description": "",
+        "difficulty": difficulty,
+    }
+    level = LevelData.model_validate(
+        {
+            "mapData": {"map": [[0]]},
+            "enemyDbRefs": [{"id": key, "useDb": True} for key in ("base", "elite")],
+            "waves": [
+                {
+                    "fragments": [
+                        {
+                            "actions": [
+                                {"actionType": "SPAWN", "key": "base", "count": 2},
+                                {
+                                    "actionType": "SPAWN",
+                                    "key": "base",
+                                    "count": 3,
+                                    "hiddenGroup": "extra",
+                                },
+                            ]
+                        }
+                    ]
+                },
+            ],
+            "runes": [
+                {
+                    "key": "level_hidden_group_enable",
+                    "difficultyMask": "ALL",
+                    "blackboard": [{"key": "key", "valueStr": "extra"}],
+                },
+                {
+                    "key": "level_enemy_replace",
+                    "difficultyMask": mask,
+                    "blackboard": [
+                        {"key": "key", "valueStr": "base"},
+                        {"key": "value", "valueStr": "elite"},
+                    ],
+                },
+            ],
+        }
+    )
+    wiki = AsyncMock()
+    wiki.category.return_value = []
+    wiki.resolve.return_value = {}
+    levels = AsyncMock(return_value=level)
+    handbook = EnemyHandBookDataGroup(
+        enemy_data={
+            "base": EnemyHandBookData(name="普通", sort_id=1),
+            "elite": EnemyHandBookData(name="强化", sort_id=2),
+        }
+    )
+    rts = SimpleNamespace(compile=stub_compile_rich_text)
+
+    if mode == "campaign":
+        stage_table = StageTable.model_validate(
+            {
+                "stages": {
+                    "test": {**metadata, "stageId": "test", "stageType": "CAMPAIGN"}
+                }
+            }
+        )
+        campaign_table = CampaignTable.model_validate(
+            {"campaigns": {"test": {"dropGains": {"PERMANENT": {"gainLadders": [{}]}}}}}
+        )
+        await run_campaign.func(
+            wiki,
+            stage_table,
+            campaign_table,
+            {},
+            {},
+            BuildingData(),
+            InventoryData(),
+            handbook,
+            {},
+            levels,
+            rts,
+        )
+    else:
+        rogue_table = RoguelikeTopicTable.model_validate(
+            {"details": {ROGUE_TOPIC: {"stages": {"test": {**metadata, "id": "test"}}}}}
+        )
+        await run_rogue_like.func(wiki, rogue_table, handbook, {}, levels, rts)
+
+    (source,) = [
+        call.kwargs["text"]
+        for call in wiki.edit.await_args_list
+        if call.kwargs["title"] == "T-1 测试关卡"
+    ]
+    assert "|敌人数量=5\n" in source
+    assert "|敌人1=普通\n|敌人1数量=0\n" in source
+    assert "|敌人2=强化\n|敌人2数量=5\n" in source
 
 
 def test_zone_without_names_still_emits_the_parameter() -> None:
