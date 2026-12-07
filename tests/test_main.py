@@ -1,10 +1,18 @@
-"""``ptil`` 命令行参数解析:modes 既接受 mode 名也接受 job 名。"""
+"""``ptil`` 命令行入口：参数解析与 ``--remote`` 自动提交行为。"""
 
 import pytest
 from click.exceptions import UsageError
 
-from ptilopsis.__main__ import MODE_JOBS, jobs_for
+import ptilopsis.__main__ as main_mod
+from ptilopsis.__main__ import (
+    MODE_JOBS,
+    REMOTE_COMMIT_PATHS,
+    REMOTE_VERSION_FILE,
+    _push_remote,
+    jobs_for,
+)
 from ptilopsis.jobs import discover_jobs
+from ptilopsis.utils.data import YOSTAR_DIR
 
 
 def test_expands_modes_in_declared_order() -> None:
@@ -45,3 +53,47 @@ def test_rejects_unknown_name() -> None:
 
 def test_empty_args() -> None:
     assert jobs_for(()) == []
+
+
+def test_push_remote_noop_when_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, ...]] = []
+    monkeypatch.setattr(main_mod, "_git", lambda *args: calls.append(args) or 0)
+
+    _push_remote(False)
+
+    assert calls == []
+
+
+def test_push_remote_stages_and_commits_explicit_paths(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[str, ...]] = []
+    monkeypatch.setattr(main_mod, "_git", lambda *args: calls.append(args) or 0)
+
+    _push_remote(True)
+
+    assert REMOTE_COMMIT_PATHS == (REMOTE_VERSION_FILE, YOSTAR_DIR)
+    assert calls == [
+        ("add", "--", REMOTE_VERSION_FILE, YOSTAR_DIR),
+        ("commit", "-m", "remote update", "--", REMOTE_VERSION_FILE, YOSTAR_DIR),
+        ("push",),
+    ]
+
+
+def test_push_remote_skips_push_when_commit_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[str, ...]] = []
+
+    def fake_git(*args: str) -> int:
+        calls.append(args)
+        return 1 if args[0] == "commit" else 0
+
+    monkeypatch.setattr(main_mod, "_git", fake_git)
+
+    _push_remote(True)
+
+    assert calls == [
+        ("add", "--", REMOTE_VERSION_FILE, YOSTAR_DIR),
+        ("commit", "-m", "remote update", "--", REMOTE_VERSION_FILE, YOSTAR_DIR),
+    ]

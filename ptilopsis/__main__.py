@@ -57,6 +57,9 @@ MODE_JOBS: dict[str, list[str]] = {
 
 MODES = list(MODE_JOBS)
 
+REMOTE_VERSION_FILE = "version_remote.json"
+REMOTE_COMMIT_PATHS: tuple[str, ...] = (REMOTE_VERSION_FILE, YOSTAR_DIR)
+
 
 def jobs_for(args: tuple[str, ...]) -> list[str]:
     """把 mode 名与 job 名(``<模块>.<函数>``)混合的参数解析成 job 名列表。
@@ -163,7 +166,7 @@ def main(
     if remote:
         # 国服数据在线读 torappu，只有海外服还依赖子模块
         _git("submodule", "update", "--init", "--remote", "--", YOSTAR_DIR)
-        game_config = config.model_copy(update={"version": "version_remote.json"})
+        game_config = config.model_copy(update={"version": REMOTE_VERSION_FILE})
     else:
         game_config = config
 
@@ -232,17 +235,18 @@ async def _amain(
 
 
 def _push_remote(remote: bool) -> None:
-    """--remote 模式下把更新后的数据与版本号提交推送。"""
+    """--remote 模式下只提交并推送版本号与海外服数据子模块。"""
     if not remote:
         return
-    _git("add", ".")
-    _git("commit", "-m", "remote update")
-    _git("push")
+    # 限定提交路径，避免 git add . 把本地残留目录或未提交改动一并带入提交
+    _git("add", "--", *REMOTE_COMMIT_PATHS)
+    if _git("commit", "-m", "remote update", "--", *REMOTE_COMMIT_PATHS) == 0:
+        _git("push")
 
 
-def _git(*args: str) -> None:
-    # 与之前的 os.system 一样不检查返回码：没有改动时 commit 失败也照常往下走
-    subprocess.run(["git", *args], check=False)
+def _git(*args: str) -> int:
+    # 与之前的 os.system 一样不抛异常：没有改动时 commit 失败也照常返回非零
+    return subprocess.run(["git", *args], check=False).returncode
 
 
 if __name__ == "__main__":
