@@ -342,7 +342,7 @@ class Wiki:
         :param basetimestamp:所基于版本的时间戳,页面在此之后被改过时报 editconflict。
         :param starttimestamp:开始编辑的时间,页面在此之后被删除时报 pagedeleted。
             两者都取自 :meth:`read_revisions` 的结果。
-        :param baserevid:所基于的修订号,检测同一账号的并发编辑。
+        :param baserevid:所基于的修订号，检测同账号冲突时须省略 basetimestamp。
         :return: API 返回的 JSON;dev 模式下只打印参数并返回 None,
             ``createonly`` 而页面已存在时也返回 None
         """
@@ -375,7 +375,6 @@ class Wiki:
                 bot=bot,
                 nocreate=True,
                 baserevid=current.revid,
-                basetimestamp=current.timestamp,
                 starttimestamp=current.starttimestamp,
             )
         except WikiError as exc:

@@ -1,24 +1,43 @@
 from collections.abc import Iterable
 from dataclasses import replace
+from unittest.mock import Mock
 
 import pytest
 
+from ptilopsis.__main__ import jobs_for
 from ptilopsis.gamedata.character_table import CharacterData
 from ptilopsis.gamedata.roguelike_topic_table import RoguelikeTopicTable
 from ptilopsis.gamedata.sandbox_perm_table import SandboxPermTable
 from ptilopsis.gamedata.stage_table import StageTable
 from ptilopsis.gamedata.story_review_meta_table import StoryReviewMetaTable
-from ptilopsis.gamedata.story_review_table import StoryReviewTable
-from ptilopsis.jobs._story_catalog import RULES_PATH, Script, StoryRules, build_catalog
-from ptilopsis.jobs._story_display_titles import build_display_titles
-from ptilopsis.jobs._story_wikitext import (
-    DATA_REFERENCE,
-    add_display_title,
-    add_story_fields,
-    render_story,
+from ptilopsis.gamedata.story_review_table import (
+    StoryReviewGroupClientData,
+    StoryReviewTable,
 )
-from ptilopsis.jobs.story import _sync_story, navigation
+from ptilopsis.jobs._story_catalog import (
+    RULES_PATH,
+    Script,
+    StoryCatalog,
+    StoryRules,
+    build_catalog,
+)
+from ptilopsis.jobs._story_display_titles import (
+    StoryDisplayTitles,
+    build_display_titles,
+)
+from ptilopsis.jobs._story_wikitext import DATA_REFERENCE
+from ptilopsis.jobs.story import navigation, pages
+from ptilopsis.utils.data import GameData
+from ptilopsis.utils.job import SkipJob, registered_jobs
 from ptilopsis.utils.wiki import PageRevision, Wiki
+
+
+def test_story_exposes_only_page_creation_and_navigation() -> None:
+    assert jobs_for(("story",)) == ["story.pages", "story.navigation"]
+    assert {job.name for job in registered_jobs() if job.name.startswith("story.")} == {
+        "story.pages",
+        "story.navigation",
+    }
 
 
 def test_catalog_uses_live_title_review_metadata_and_special_scripts() -> None:
@@ -65,7 +84,6 @@ def test_catalog_uses_live_title_review_metadata_and_special_scripts() -> None:
         {"char_242_otter": CharacterData(name="梅尔")},
         rules,
         {renamed: {"6-16 黑兔子，白兔子/BEG"}},
-        set(),
         stages=StageTable(),
         roguelike=RoguelikeTopicTable(),
         sandbox=SandboxPermTable(),
@@ -74,6 +92,7 @@ def test_catalog_uses_live_title_review_metadata_and_special_scripts() -> None:
     assert story.title == "15-17 “她”/END/SP1"
     assert story.group == "离解复合"
     assert catalog.stories[renamed].title == "6-16 黑兔子，白兔子/BEG"
+    assert catalog.published_paths == {renamed}
     assert catalog.stories["obt/memory/story_otter_1_2"].title == "梅尔/干员密录/1-2"
     ending = catalog.stories["obt/roguelike/ro6/level_rogue6_ending_4"]
     assert (ending.title, ending.kind) == ("RO6-END-4/NBT", "剧情")
@@ -140,7 +159,6 @@ def test_catalog_derives_ministory_and_archive_pages_from_game_tables() -> None:
         {},
         rules,
         {sandbox_path: {"已有生息演算页"}},
-        set(),
         stages=stages,
         roguelike=roguelike,
         sandbox=sandbox,
@@ -161,22 +179,7 @@ STORY = Script(
     "主线",
     "黑暗时代·上",
 )
-
-
-def test_backfill_only_touches_empty_fields_on_the_simulator_call() -> None:
-    original = (
-        "手工序言\n{{剧情模拟器\n"
-        "|音频数据={{Widget:Data_Audio}}\n|剧情类型=\n|剧情分组=人工分组\n"
-        "|文本数据=\n[Dialog]\n}}\n{{剧情导航}}\n手工附注"
-    )
-    updated = add_story_fields(original, STORY)
-    assert updated is not None
-    assert "|文本路径=obt/main/level_main_00-01_beg" in updated
-    assert "|剧情类型=主线\n|剧情分组=人工分组" in updated
-    assert updated.startswith("手工序言\n")
-    assert updated.endswith("|文本数据=\n[Dialog]\n}}\n{{剧情导航}}\n手工附注")
-    assert add_story_fields(updated, STORY) == updated
-    assert add_story_fields(updated, replace(STORY, path="obt/main/other")) is None
+TITLES = StoryDisplayTitles({}, {STORY.path: "显示标题"})
 
 
 class CaptureWiki(Wiki):
@@ -198,16 +201,49 @@ def revision(title: str, text: str, contentmodel: str = "wikitext") -> PageRevis
 
 
 @pytest.mark.anyio
+async def test_pages_skips_published_and_unindexed_existing_pages() -> None:
+    published = replace(STORY, path="obt/main/other", title="沿用的旧标题")
+    catalog = StoryCatalog(
+        {published.path: published, STORY.path: STORY}, {published.path}
+    )
+    # 即使缺少全部 Cargo 字段，也不允许改写现有页面或新建其 /data。
+    wiki = CaptureWiki(revision(STORY.title, "{{剧情模拟器|文本数据=\n原文\n}}"))
+    data = Mock(spec=GameData)
+    data.get_txt.return_value = "~~~~"
+    await pages.func(wiki, data, catalog, TITLES)
+    data.get_txt.assert_not_awaited()
+    assert wiki.edits == []
+
+
+@pytest.mark.anyio
+async def test_pages_creates_inline_story_with_cargo_fields() -> None:
+    wiki = CaptureWiki()
+    data = Mock(spec=GameData)
+    data.get_txt.return_value = "\ufeff[Dialog]\r\n正文\r\n"
+    await pages.func(wiki, data, StoryCatalog({STORY.path: STORY}, set()), TITLES)
+    data.get_txt.assert_awaited_once_with(f"story/{STORY.path}.txt")
+    [parent] = wiki.edits
+    assert parent["title"] == STORY.title and parent["createonly"]
+    assert parent["text"] == (
+        "{{DISPLAYTITLE:显示标题}}\n"
+        "{{剧情模拟器|文本路径=obt/main/level_main_00-01_beg|剧情类型=主线"
+        "|剧情分组=黑暗时代·上|文本数据=\n[Dialog]\n正文\n}}\n{{剧情导航}}"
+    )
+
+
+@pytest.mark.anyio
 async def test_story_with_signature_creates_plain_text_before_linking() -> None:
     wiki = CaptureWiki()
-    await _sync_story(wiki, STORY, None, "[Dialog]\n~~~~", "显示标题")
-    data, parent = wiki.edits
-    assert (data["title"], data["contentmodel"], data["text"]) == (
+    data = Mock(spec=GameData)
+    data.get_txt.return_value = "[Dialog]\n~~~~"
+    await pages.func(wiki, data, StoryCatalog({STORY.path: STORY}, set()), TITLES)
+    subpage, parent = wiki.edits
+    assert (subpage["title"], subpage["contentmodel"], subpage["text"]) == (
         f"{STORY.title}/data",
         "text",
         "[Dialog]\n~~~~",
     )
-    assert data["createonly"] and parent["createonly"]
+    assert subpage["createonly"] and parent["createonly"]
     assert DATA_REFERENCE in parent["text"]
     assert parent["text"].startswith(
         "{{DISPLAYTITLE:显示标题}}\n{{剧情模拟器|文本路径="
@@ -218,26 +254,40 @@ async def test_story_with_signature_creates_plain_text_before_linking() -> None:
 
 
 @pytest.mark.anyio
-async def test_explicit_script_refresh_preserves_manual_wikitext_and_data_model() -> (
-    None
-):
-    original = render_story(STORY, "unused", subpage=True)
-    parent = revision(STORY.title, f"手工前言\n{original}\n手工附注")
-    data = revision(f"{STORY.title}/data", "[Dialog]\n~~~~", "text")
-    wiki = CaptureWiki(parent, data)
-    await _sync_story(wiki, STORY, parent, "[Dialog]\n屏幕上有一行字")
-    [edit] = wiki.edits
-    assert edit["title"] == data.title and edit["baserevid"] == data.revid
-    assert edit["nocreate"] and edit["text"] == "[Dialog]\n屏幕上有一行字"
+@pytest.mark.parametrize(
+    ("text", "model", "reuse"),
+    [("~~~~", "text", True), ("手工剧本", "text", False), ("~~~~", "wikitext", False)],
+)
+async def test_pages_only_reuses_identical_text_subpage(
+    text: str, model: str, reuse: bool
+) -> None:
+    wiki = CaptureWiki(revision(f"{STORY.title}/data", text, model))
+    data = Mock(spec=GameData)
+    data.get_txt.return_value = "~~~~"
+    await pages.func(wiki, data, StoryCatalog({STORY.path: STORY}, set()), TITLES)
+    if reuse:
+        [parent] = wiki.edits
+        assert parent["title"] == STORY.title and parent["createonly"]
+        assert DATA_REFERENCE in parent["text"]
+    else:
+        assert wiki.edits == []
 
 
-def test_add_display_title_preserves_an_existing_localized_title() -> None:
-    original = render_story(STORY, "[Dialog]", subpage=False)
-    assert (
-        add_display_title(original, "新标题") == "{{DISPLAYTITLE:新标题}}\n" + original
-    )
-    manual = "{{显示标题:人工标题}}\n" + original
-    assert add_display_title(manual, "新标题") == manual
+@pytest.mark.anyio
+async def test_conflicting_concurrent_subpage_creation_skips_parent() -> None:
+    class ConcurrentWiki(CaptureWiki):
+        async def edit(self, **kwargs):
+            # createonly 撞到并发建页，Wiki.edit 返回 None。
+            assert kwargs["createonly"] and kwargs["title"] == f"{STORY.title}/data"
+            title = kwargs["title"]
+            self.pages[title] = revision(title, "其他内容", "text")
+            return None
+
+    wiki = ConcurrentWiki()
+    data = Mock(spec=GameData)
+    data.get_txt.return_value = "~~~~"
+    await pages.func(wiki, data, StoryCatalog({STORY.path: STORY}, set()), TITLES)
+    assert wiki.pages[f"{STORY.title}/data"].text == "其他内容"
 
 
 def test_display_titles_use_wiki_overrides_and_unambiguous_game_names() -> None:
@@ -275,13 +325,11 @@ def test_display_titles_use_wiki_overrides_and_unambiguous_game_names() -> None:
     assert titles.for_page("EP09/ENTRY", prologue_path) == "EP09 前情提要"
 
 
-@pytest.mark.anyio
-async def test_navigation_updates_existing_template_from_the_shared_catalog() -> None:
-    rules = StoryRules.model_validate_json(RULES_PATH.read_bytes())
+def navigation_review() -> dict[str, StoryReviewGroupClientData]:
     intro = "obt/main/intro"
     event = "activities/test/entry"
     hidden = "activities/test/hidden"
-    review = StoryReviewTable.validate_python(
+    return StoryReviewTable.validate_python(
         {
             "main_0": {
                 "name": "序章",
@@ -316,6 +364,12 @@ async def test_navigation_updates_existing_template_from_the_shared_catalog() ->
             },
         }
     )
+
+
+async def update_navigation(
+    wiki: Wiki, review: dict[str, StoryReviewGroupClientData]
+) -> None:
+    rules = StoryRules.model_validate_json(RULES_PATH.read_bytes())
     stages = StageTable()
     roguelike = RoguelikeTopicTable()
     sandbox = SandboxPermTable()
@@ -323,8 +377,7 @@ async def test_navigation_updates_existing_template_from_the_shared_catalog() ->
         review,
         {},
         rules,
-        {intro: {"现有序章页"}},
-        set(),
+        {"obt/main/intro": {"现有序章页"}},
         stages=stages,
         roguelike=roguelike,
         sandbox=sandbox,
@@ -332,11 +385,35 @@ async def test_navigation_updates_existing_template_from_the_shared_catalog() ->
     titles = build_display_titles(
         {}, review, StoryReviewMetaTable(), roguelike, sandbox
     )
-    template = revision("模板:剧情导航", "既有模板")
-    wiki = CaptureWiki(template)
     await navigation.func(
         wiki, catalog, rules, titles, review, stages, roguelike, sandbox
     )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("keep", [None, "main_0", "act_test"])
+async def test_manual_links_cannot_mask_missing_review_groups(keep: str | None) -> None:
+    review = {key: group for key, group in navigation_review().items() if key == keep}
+    wiki = CaptureWiki(revision("模板:剧情导航", "既有模板"))
+    with pytest.raises(SkipJob, match="主线或活动"):
+        await update_navigation(wiki, review)
+    assert wiki.edits == []
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("link", ["[[EV-3 旧剧情/NBT|旧剧情]]", "[[EV-3 旧剧情/NBT]]"])
+async def test_incomplete_navigation_does_not_drop_existing_links(link: str) -> None:
+    wiki = CaptureWiki(revision("模板:剧情导航", link))
+    with pytest.raises(SkipJob, match="EV-3 旧剧情/NBT"):
+        await update_navigation(wiki, navigation_review())
+    assert wiki.edits == []
+
+
+@pytest.mark.anyio
+async def test_navigation_updates_existing_template_from_the_shared_catalog() -> None:
+    template = revision("模板:剧情导航", "[[现有序章页|旧标题]][[分类:旧分类]]")
+    wiki = CaptureWiki(template)
+    await update_navigation(wiki, navigation_review())
     [edit] = wiki.edits
     assert (edit["title"], edit["baserevid"]) == (template.title, template.revid)
     assert edit["nocreate"]
@@ -347,3 +424,6 @@ async def test_navigation_updates_existing_template_from_the_shared_catalog() ->
     assert text.count("[[EV-1 开场/NBT|EV-1 开场]]") == 2
     assert "EV-2" not in text
     assert "{{{nocat|no}}}" in text
+    unchanged = CaptureWiki(replace(template, text=text))
+    await update_navigation(unchanged, navigation_review())
+    assert unchanged.edits == []

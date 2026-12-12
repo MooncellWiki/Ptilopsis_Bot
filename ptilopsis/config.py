@@ -87,8 +87,6 @@ class Settings(BaseSettings):
     """两次写请求的最小间隔秒数，对应 PTILOPSIS_WRITE_MIN_INTERVAL，默认不限制。"""
     story_rules_path: Path | None = None
     """剧情特例配置，可覆盖随仓库发布的 story_rules.json。"""
-    story_export_dir: Path | None = None
-    """定向发布剧本的导出目录。"""
 
     def require_wiki_credentials(self) -> tuple[str, str]:
         """返回 (username, password)，缺失时抛出带指引的异常。"""

@@ -281,6 +281,21 @@ async def test_resolve_follows_redirects_and_drops_missing() -> None:
     assert server.requests[0]["redirects"] == "1"
 
 
+async def test_edit_passes_conflict_detection_timestamps() -> None:
+    wiki, server = make_wiki({})
+    await wiki.edit(
+        title="页面",
+        text="1",
+        nocreate=True,
+        basetimestamp="2026-01-01T00:00:00Z",
+        starttimestamp="2026-01-02T00:00:00Z",
+    )
+    edit = server.edits[0]
+    assert edit["nocreate"] == "1"
+    assert edit["basetimestamp"] == "2026-01-01T00:00:00Z"
+    assert edit["starttimestamp"] == "2026-01-02T00:00:00Z"
+
+
 async def test_edit_revision_detects_conflicts_and_skips_unchanged_text() -> None:
     wiki, server = make_wiki({"页面": "原文"})
     revision = (await wiki.read_revisions(["页面"]))["页面"]
@@ -290,7 +305,7 @@ async def test_edit_revision_detects_conflicts_and_skips_unchanged_text() -> Non
     [edit] = server.edits
     assert edit["nocreate"] == "1"
     assert edit["baserevid"] == "100"
-    assert edit["basetimestamp"] == "2026-01-01T00:00:00Z"
+    assert "basetimestamp" not in edit
     assert edit["starttimestamp"] == "2026-01-02T00:00:00Z"
     server.error = {"code": "editconflict", "info": "A new revision was saved"}
     assert not await wiki.edit_revision(revision, "新正文", "更新")

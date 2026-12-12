@@ -140,7 +140,7 @@ ptil [flags] [modes ...]
 | `jp` | JP 服增量更新 |
 | `weedy` | 高规格自动任务 |
 | `relic` | 单独维护集成战略收藏品页面（`regular` 已包含）：新建缺失的页面，给已有页面补上新主题（见下文） |
-| `story` | 发布新版播放器的剧本，补齐 Cargo 参数和剧情页的显示标题 |
+| `story` | 新建缺失的剧情页，更新模板:剧情导航 |
 | `demand` | 占位 / 调试入口 |
 
 ### 常用调用示例
@@ -194,12 +194,14 @@ ptil relic
 
 ### 剧情发布（`story`）
 
-`story.pages` 从同一国服资源版本读取剧情回顾表、干员表、关卡表、玩法档案和剧本。它按 Cargo 的剧本路径识别
-已有页面，保留页面上的正文和已填写的参数，给缺字段的剧情模拟器调用补上
-`文本路径`、`剧情类型` 和 `剧情分组`。剧本内有会被 Wiki 解析掉的字符时，会先创建
-内容模型为 `text` 的 `/data` 子页，剧情页再引用它。
+`story.pages` 从同一国服资源版本读取剧情回顾表、干员表、关卡表、玩法档案和剧本。
+它按剧本路径沿用 Cargo 中的已有页名，未收录的剧本再按页名查询 Wiki。
+**只创建缺失的剧情页**，已有页面即使缺少参数也会跳过。
 
-剧情页用 `剧情模拟器` 的 `文本数据` 参数向 StoryPlayer 提供剧本，图片和音频由播放器取用。
+新页的 `剧情模拟器` 调用填写 `文本路径`、`剧情类型` 和 `剧情分组`，通过 `文本数据` 向 StoryPlayer
+提供剧本，图片和音频由播放器取用。剧本含有会被 Wiki 解析的字符时，先创建纯文本 `/data` 子页。
+已有子页只在内容模型为 `text`、非重定向且正文完全一致时复用，否则跳过该剧情页。
+
 [story_rules.json](ptilopsis/jobs/story_rules.json) 保存分支、旧玩法及其他特殊剧本的页面映射。
 幕间活动前缀从关卡编号提取；集成战略结局和常驻生息演算剧情从游戏档案读取。
 可用 `PTILOPSIS_STORY_RULES_PATH` 指定同格式的配置。自定义文件可设置 `deriveFromGamedata: true`
@@ -209,19 +211,14 @@ ptil relic
 [story_display_titles.json](ptilopsis/jobs/story_display_titles.json) 保存 52 个 Wiki 显示名特例，
 建页时优先使用。
 
-`story.navigation` 用同一份剧情目录更新 `模板:剧情导航`，生成移动端表格和桌面端 Navbox。
+`story.navigation` 用同一份剧情目录生成移动端表格和桌面端 Navbox。
+`模板:剧情导航` 是该模式唯一会改写的已有页面。回顾表缺少主线或活动剧情，
+或新导航遗漏已有剧情链接时，保留原模板并在日志中说明原因。
 `story` 模式依次运行 `story.pages` 和 `story.navigation`。在 workflow 中可手动选 `story`，
 也可单独指定 `story.navigation` 只更新模板。以下命令可在本地预演。
 
 ```bash
 uv run ptil --check --force --dev story
-```
-
-`story.backfill` 可单独补齐已有页面的空 Cargo 字段。`story.publish_scripts` 用于定向发布
-`PTILOPSIS_STORY_EXPORT_DIR/txtdata/` 下按剧本路径存放的 `.txt` 文件。已有的 `/data` 引用会继续使用。
-
-```bash
-PTILOPSIS_STORY_EXPORT_DIR=/path/to/story-export uv run ptil --dev story.publish_scripts
 ```
 
 ## GitHub Actions

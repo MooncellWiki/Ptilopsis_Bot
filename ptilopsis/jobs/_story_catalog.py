@@ -83,8 +83,7 @@ class Script:
 @dataclass(frozen=True)
 class StoryCatalog:
     stories: dict[str, Script]
-    ambiguous_paths: set[str]
-    complete: set[str]
+    published_paths: set[str]
 
 
 def title_key(title: str) -> str:
@@ -245,7 +244,6 @@ def build_catalog(
     characters: CharacterTable,
     rules: StoryRules,
     published: dict[str, set[str]],
-    complete: set[str],
     *,
     stages: StageTable,
     roguelike: RoguelikeTopicTable,
@@ -347,11 +345,7 @@ def build_catalog(
                             published,
                         )
 
-    return StoryCatalog(
-        stories,
-        {path for path, titles in published.items() if len(titles) > 1},
-        complete,
-    )
+    return StoryCatalog(stories, set(published))
 
 
 async def _load_story_rules() -> StoryRules:
@@ -372,21 +366,17 @@ async def _load_catalog(
     rules: Rules,
 ) -> StoryCatalog:
     rows = await wiki.cargo_rows(
-        "story", "_pageName=title,textPath,storyType,storyGroup", order_by="_pageID,_ID"
+        "story", "_pageName=title,textPath", order_by="_pageID,_ID"
     )
     published: dict[str, set[str]] = {}
-    complete: set[str] = set()
     for row in rows:
         if path := row.get("textPath"):
             published.setdefault(script_path(path), set()).add(row["title"])
-            if row.get("storyType") and row.get("storyGroup"):
-                complete.add(row["title"])
     return build_catalog(
         review,
         characters,
         rules,
         published,
-        complete,
         stages=stages,
         roguelike=roguelike,
         sandbox=sandbox,

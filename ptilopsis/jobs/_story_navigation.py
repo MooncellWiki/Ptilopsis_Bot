@@ -1,5 +1,6 @@
 """由剧情目录生成模板:剧情导航的移动端表格和桌面端 Navbox。"""
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from html import escape
@@ -14,6 +15,7 @@ from ptilopsis.jobs._story_catalog import (
     _roguelike_stories,
     _sandbox_stories,
     script_path,
+    title_key,
 )
 from ptilopsis.jobs._story_display_titles import StoryDisplayTitles
 from ptilopsis.jobs.params import (
@@ -28,6 +30,15 @@ MOBILE_TABLE = (
     '{| class="wikitable nodesktop navigation-not-searchable" '
     'style="white-space:normal;display:table;text-align:left;width:720px;"'
 )
+
+
+def navigation_links(text: str) -> set[str]:
+    """提取导航的剧情链接目标，忽略文案、分区标题和分类。"""
+    return {
+        title_key(target)
+        for target in re.findall(r"\[\[([^]|\n]+)(?:\|[^]\n]*)?\]\]", text)
+        if target != "剧情一览" and not target.startswith(("分类:", "Category:"))
+    }
 
 
 @dataclass
@@ -210,10 +221,11 @@ def build_navigation(
                 _sandbox_stories(sandbox), catalog, titles, manual_paths
             ),
         }
-    sections = _manual_groups(catalog, rules, archives, activity_codes)
+    # 手工特例和玩法档案本身就能填满两个分区，单独检查回顾表生成的分组。
+    review_groups: dict[str, list[NavigationGroup]] = {"main": [], "activities": []}
     for group_id, group in review.items():
         kind = rules.act_type.get(group.act_type)
-        if not kind:
+        if not kind or not group.info_unlock_datas:
             continue
         links = []
         for entry in _review_entries(group_id, group, rules):
@@ -228,11 +240,14 @@ def build_navigation(
                 )
         if links:
             section = "main" if group_id.startswith("main_") else "activities"
-            sections[section].append(
+            review_groups[section].append(
                 NavigationGroup(group.name or group_id, {kind: links})
             )
-    if not sections["main"] or not sections["activities"]:
+    if not all(review_groups.values()):
         return None
+    sections = _manual_groups(catalog, rules, archives, activity_codes)
+    for section, groups in review_groups.items():
+        sections[section].extend(groups)
     main_mobile, main_desktop = _render_section("主线", sections["main"])
     act_mobile, act_desktop = _render_section("活动", sections["activities"])
     return (
