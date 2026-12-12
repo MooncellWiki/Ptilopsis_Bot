@@ -192,35 +192,6 @@ ptil relic
 首次运行可能批量新建或改写几百个页面，想先确认内容的话，要在下一次国服更新 workflow 之前手动跑
 `ptil --dev relic` 预览，再用 `ptil relic` 正式写入。
 
-### 剧情发布（`story`）
-
-`story.pages` 从同一国服资源版本读取剧情回顾表、干员表、关卡表、玩法档案和剧本。
-它按剧本路径沿用 Cargo 中的已有页名，未收录的剧本再按页名查询 Wiki。
-**只创建缺失的剧情页**，已有页面即使缺少参数也会跳过。
-
-新页的 `剧情模拟器` 调用填写 `文本路径`、`剧情类型` 和 `剧情分组`，通过 `文本数据` 向 StoryPlayer
-提供剧本，图片和音频由播放器取用。剧本含有会被 Wiki 解析的字符时，先创建纯文本 `/data` 子页。
-已有子页只在内容模型为 `text`、非重定向且正文完全一致时复用，否则跳过该剧情页。
-
-[story_rules.json](ptilopsis/jobs/story_rules.json) 保存分支、旧玩法及其他特殊剧本的页面映射。
-幕间活动前缀从关卡编号提取；集成战略结局和常驻生息演算剧情从游戏档案读取。
-可用 `PTILOPSIS_STORY_RULES_PATH` 指定同格式的配置。自定义文件可设置 `deriveFromGamedata: true`
-启用上述推导，`actCode` 和 `navigation` 里的显式规则优先。
-
-新剧情页按文本路径从剧情回顾表和玩法档案取显示标题。
-[story_display_titles.json](ptilopsis/jobs/story_display_titles.json) 保存 52 个 Wiki 显示名特例，
-建页时优先使用。
-
-`story.navigation` 用同一份剧情目录生成移动端表格和桌面端 Navbox。
-`模板:剧情导航` 是该模式唯一会改写的已有页面。回顾表缺少主线或活动剧情，
-或新导航遗漏已有剧情链接时，保留原模板并在日志中说明原因。
-`story` 模式依次运行 `story.pages` 和 `story.navigation`。在 workflow 中可手动选 `story`，
-也可单独指定 `story.navigation` 只更新模板。以下命令可在本地预演。
-
-```bash
-uv run ptil --check --force --dev story
-```
-
 ## GitHub Actions
 
 | Workflow | 触发 | 命令 |
