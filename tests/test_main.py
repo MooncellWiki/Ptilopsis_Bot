@@ -16,6 +16,14 @@ def test_expands_modes_in_declared_order() -> None:
     ]
 
 
+def test_regular_runs_story_once_after_review() -> None:
+    discover_jobs()
+    regular = jobs_for(("regular",))
+    start = regular.index("story_review.run") + 1
+    assert regular[start : start + 2] == ["story.pages", "story.navigation"]
+    assert jobs_for(("regular", "story", "story.pages", "story.navigation")) == regular
+
+
 def test_appends_job_names_after_modes() -> None:
     discover_jobs()
     assert jobs_for(("new", "relic.run")) == [*MODE_JOBS["new"], "relic.run"]

@@ -28,6 +28,8 @@ MODE_JOBS: dict[str, list[str]] = {
         "char_attr.run",
         "medal.run",
         "story_review.run",
+        "story.pages",
+        "story.navigation",
         "term.run",
     ],
     "special": [
