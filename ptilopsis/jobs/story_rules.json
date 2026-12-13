@@ -1,0 +1,195 @@
+{
+  "actType": {
+    "MINI_STORY": "剧情",
+    "ACTIVITY_STORY": "支线",
+    "MAIN_STORY": "主线"
+  },
+  "avgTag": {
+    "幕间": "NBT",
+    "行动前": "BEG",
+    "行动后": "END",
+    "序曲": "ENTRY",
+    "剧情": "剧情",
+    "剧情1": "剧情1",
+    "剧情2": "剧情2"
+  },
+  "override": {
+    "main_0": {
+      "main_0_0_welcome_to_guide": {"storyReviewType": "SP", "storyCode": "W2G", "avgTag": "行动前"},
+      "main_0_2_guide_to_home": {"storyReviewType": "SP", "storyCode": "G2H", "avgTag": "行动后"}
+    },
+    "main_6": {
+      "main_6_level_st_06-02": {"storyName": "没有火，没有光"},
+      "main_6_level_main_06-14_beg": {"storyName": "黑兔子，白兔子"}
+    },
+    "main_15": {
+      "main_15_level_main_15-15_end_variation01": {"storyCanShow": -1},
+      "main_15_level_main_15-15_end_variation02": {"storyCanShow": -1}
+    },
+    "act3d0": {
+      "act3d0_ui_act3d0_campselect": {"storyReviewType": "SP", "storyCode": "火蓝之心", "avgTag": "剧情"}
+    },
+    "act5d0": {
+      "act5d0_ui_act5d0_firstenter": {"storyReviewType": "SP", "storyCode": "喧闹法则", "avgTag": "剧情"}
+    },
+    "act24side": {
+      "act24side_level_act24side_tr01_beg": {"storyName": "来袭！天空王者！"},
+      "act24side_level_act24side_tr01_end": {"storyName": "来袭！天空王者！"}
+    }
+  },
+  "append": [
+    {
+      "storyId": "act12side_level_act12side_tr01_end",
+      "storyGroup": "act12side",
+      "storySort": 1.1,
+      "storyCode": "DH-TR-1",
+      "storyName": "初来乍到",
+      "storyTxt": "activities/act12side/level_act12side_tr01_end",
+      "avgTag": "行动后"
+    }
+  ],
+  "displayTitles": {
+    "CFA-01/NBT": "泰拉与电影资料",
+    "CFA-02/NBT": "拂尘新生的技术",
+    "CFA-03/NBT": "八十年后再起扇"
+  },
+  "navigation": {
+    "main": [
+      {
+        "name": "特殊",
+        "kind": "主线",
+        "rows": {
+          "剧情": [
+            {"title": "隐藏剧情/剧情", "label": "隐藏剧情", "path": "obt/guide/beg/1b_guide_1to2"},
+            {"title": "采购中心/剧情", "label": "采购中心", "path": "obt/guide/shop/0_main_and_extraqc"},
+            {"title": "EP09/ENTRY", "label": "EP09 序曲", "path": "obt/main/level_main_9_chapter_recap", "displayTitle": "EP09 前情提要", "group": "风暴瞭望"},
+            {"title": "EP10/ENTRY", "label": "EP10 序曲", "path": "obt/main/main_10_zone_enter"},
+            {"title": "EP11/ENTRY", "label": "EP11 序曲", "path": "obt/main/main_11_zone_enter"},
+            {"title": "EP12/ENTRY", "label": "EP12 序曲", "path": "obt/main/main_12_zone_enter"},
+            {"title": "15-17 “她”/END/SP1", "label": "15-17 “她” 行动后 SIDE:ACCEPT", "path": "obt/main/level_main_15-15_end_variation01"},
+            {"title": "15-17 “她”/END/SP2", "label": "15-17 “她” 行动后 SIDE:REJECT", "path": "obt/main/level_main_15-15_end_variation02"}
+          ]
+        }
+      }
+    ],
+    "activities": [
+      {
+        "name": "特殊",
+        "kind": "支线",
+        "rows": {
+          "剧情": [
+            {"title": "多维合作/剧情", "label": "多维合作", "path": "activities/act17d1/level_act17d1_entry"},
+            {"title": "SL01/ENTRY", "label": "保全派驻", "path": "obt/legion/system_legion_01", "kind": "剧情"},
+            {"title": "AC01/ENTRY", "label": "卫戍协议", "path": "activities/act1vautochess/level_act1vautochess_entry", "kind": "剧情"}
+          ],
+          "危机合约": [
+            {"title": "危机合约/剧情", "label": "危机合约", "path": "activities/act5d1/ui_act5d1_cc", "kind": "剧情"},
+            {"title": "荒芜行动/剧情1", "label": "荒芜行动 P1", "path": "obt/rune/ui_rune_overall_cc"},
+            {"title": "荒芜行动/剧情2", "label": "荒芜行动 P2", "path": "obt/rune/rune_season_0_1/ui_rune_season_0_1_cc"}
+          ],
+          "荷谟伊智境": [
+            {"title": "CR-BEG/NBT", "label": "固定开头AVG", "path": "activities/act1lock/level_act1lock_entry", "kind": "剧情"},
+            {"title": "CR-ST1/NBT", "label": "开头AVG", "path": "activities/act1lock/level_act1lock_st01", "kind": "剧情"},
+            {"title": "CR-ST2/NBT", "label": "结尾AVG", "path": "activities/act1lock/level_act1lock_st02", "kind": "剧情"}
+          ],
+          "长夜临光": [
+            {"title": "NL-HD-1/NBT", "label": "逃离", "path": "activities/act13side/level_act13side_hidden_st01", "displayTitle": null},
+            {"title": "NL-HD-2/NBT", "label": "选择", "path": "activities/act13side/level_act13side_hidden_st02", "displayTitle": null},
+            {"title": "NL-HD-3/NBT", "label": "路漫漫", "path": "activities/act13side/level_act13side_hidden_st03", "displayTitle": null}
+          ]
+        }
+      },
+      {
+        "name": "四月辑录",
+        "kind": "剧情",
+        "rows": {
+          "断罪者的挑战状": [
+            {"title": "APF-2020/NBT", "label": "艺术之神", "path": "activities/act8d2/level_act8d2_entry"}
+          ],
+          "泰拉 说唱之夜！": [
+            {"title": "APF-2021/NBT", "label": "嘻哈之王", "path": "activities/act17d7/level_act17d7_entry"},
+            {"title": "LTTB Extraordinary rap battle!/END", "label": "LTTB Extraordinary rap battle! 行动后", "path": "activities/act17d7/level_act17d7_01_end", "displayTitle": null}
+          ],
+          "狂弹要塞！罗德大兵集结": [
+            {"title": "APF-2022/NBT", "label": "狂弹要塞", "path": "activities/act3fun/level_act3fun_entry"},
+            {"title": "BF-3 没想到还有一关/END", "label": "BF-3 没想到还有一关 行动后", "path": "activities/act3fun/level_act3fun_03_end", "displayTitle": null}
+          ],
+          "主播U：全能系美少女": [
+            {"title": "APF-2023/NBT", "label": "新星主播", "path": "activities/act4fun/level_act4fun_entry"},
+            {"title": "UO-END-1/NBT", "label": "再也没有什么能阻止她了", "path": "activities/act4fun/level_act4fun_01_end"},
+            {"title": "UO-END-2/NBT", "label": "警惕新型金融诈骗", "path": "activities/act4fun/level_act4fun_02_end"},
+            {"title": "UO-END-3/NBT", "label": "她不禁开始思索是谁动了自己的瘤奶", "path": "activities/act4fun/level_act4fun_03_end"},
+            {"title": "UO-END-4/NBT", "label": "一生四，四生三，三生万物", "path": "activities/act4fun/level_act4fun_04_end"},
+            {"title": "UO-END-5/NBT", "label": "断罪者最喜欢的一集", "path": "activities/act4fun/level_act4fun_05_end"},
+            {"title": "UO-END-6/NBT", "label": "敬请收看：爱、主播&单推人", "path": "activities/act4fun/level_act4fun_06_end"},
+            {"title": "UO-END-7/NBT", "label": "“就那样吧”", "path": "activities/act4fun/level_act4fun_07_end"}
+          ],
+          "好得不能再好了！泰拉投资大师课": [
+            {"title": "APF-2024/NBT", "label": "金牌讲师", "path": "activities/act5fun/level_act5fun_entry"},
+            {"title": "IM-1 水中捞月/END", "label": "IM-1 水中捞月 行动后", "path": "activities/act5fun/level_act5fun_01_end", "displayTitle": null}
+          ],
+          "ARKnoNIGHTS": [
+            {"title": "APF-2025/NBT", "label": "意外的救援", "path": "activities/act6fun/level_act6fun_entry"}
+          ],
+          "Rhodes Island Epic 黑色博士坠落": [
+            {"title": "APF-2026/NBT", "label": "摧毁他们，不择手段", "path": "activities/act7fun/level_act7fun_entry"},
+            {"title": "RE-1 活动手指/END", "label": "RE-1 活动手指 行动后", "path": "activities/act7fun/level_act7fun_01_end", "displayTitle": null},
+            {"title": "RE-2 正式开打/END", "label": "RE-2 正式开打 行动后", "path": "activities/act7fun/level_act7fun_02_end", "displayTitle": null},
+            {"title": "RE-3 狂轰乱炸/END", "label": "RE-3 狂轰乱炸 行动后", "path": "activities/act7fun/level_act7fun_03_end", "displayTitle": null},
+            {"title": "RE-4 兵力压制/END", "label": "RE-4 兵力压制 行动后", "path": "activities/act7fun/level_act7fun_04_end", "displayTitle": null},
+            {"title": "RE-5 渐入佳境/END", "label": "RE-5 渐入佳境 行动后", "path": "activities/act7fun/level_act7fun_05_end", "displayTitle": null},
+            {"title": "RE-6 最终考核/END", "label": "RE-6 最终考核 行动后", "path": "activities/act7fun/level_act7fun_06_end", "displayTitle": null}
+          ]
+        }
+      },
+      {
+        "name": "集成战略",
+        "kind": "剧情",
+        "rows": {
+          "刻俄柏的灰蕈迷境": [
+            {"title": "RO-BEG/NBT", "label": "序章", "path": "activities/act12d6/level_act12d6_entry"},
+            {"title": "RO-END-1/NBT", "label": "迷尘幻梦", "path": "activities/act12d6/level_act12d6_ending_1"},
+            {"title": "RO-END-2/NBT", "label": "茫然行者", "path": "activities/act12d6/level_act12d6_ending_2"},
+            {"title": "RO-END-3/NBT", "label": "归于荒野", "path": "activities/act12d6/level_act12d6_ending_3"}
+          ],
+          "傀影与猩红孤钻": [
+            {"title": "RO1-BEG/NBT", "label": "序章", "path": "obt/roguelike/ro1/level_rogue1_entry", "kind": "支线"},
+            {"title": "RO1-END-1/NBT", "label": "舞会终场", "path": "obt/roguelike/ro1/level_rogue1_ending_1"},
+            {"title": "RO1-END-2/NBT", "label": "滑稽喜剧", "path": "obt/roguelike/ro1/level_rogue1_ending_2"},
+            {"title": "RO1-END-3/NBT", "label": "盛大揭幕", "path": "obt/roguelike/ro1/level_rogue1_ending_3"},
+            {"title": "RO1-END-4/NBT", "label": "沉默之章", "path": "obt/roguelike/ro1/level_rogue1_ending_4"}
+          ],
+          "水月与深蓝之树": [
+            {"title": "RO2-BEG/NBT", "label": "序章", "path": "obt/roguelike/ro2/level_rogue2_entry"}
+          ],
+          "探索者的银凇止境": [
+            {"title": "RO3-BEG/NBT", "label": "序章", "path": "obt/roguelike/ro3/level_rogue3_entry"}
+          ],
+          "萨卡兹的无终奇语": [
+            {"title": "RO4-BEG/NBT", "label": "序章", "path": "obt/roguelike/ro4/level_rogue4_entry"}
+          ],
+          "岁的界园志异": [
+            {"title": "RO5-BEG/NBT", "label": "序章", "path": "obt/roguelike/ro5/level_rogue5_entry"}
+          ],
+          "沉沦者的黑流树海": [
+            {"title": "RO6-BEG/NBT", "label": "序章", "path": "obt/roguelike/ro6/level_rogue6_entry"},
+            {"title": "RO6-END-4/NBT", "label": "旧日重燃", "path": "obt/roguelike/ro6/level_rogue6_ending_4", "displayTitle": null},
+            {"title": "RO6-END-5/NBT", "label": "？？？", "path": "obt/roguelike/ro6/level_rogue6_ending_5", "hidden": true}
+          ]
+        }
+      },
+      {
+        "name": "生息演算",
+        "kind": "支线",
+        "rows": {
+          "沙中之火": [
+            {"title": "RA/ENTRY", "label": "沙中之火", "path": "activities/act1sandbox/level_act1sandbox_entry"},
+            {"title": "RA-END-1/NBT", "label": "结局1", "path": "activities/act1sandbox/level_act1sandbox_ending_1"},
+            {"title": "RA-END-2/NBT", "label": "结局2", "path": "activities/act1sandbox/level_act1sandbox_ending_2"},
+            {"title": "RA-END-3/NBT", "label": "结局3", "path": "activities/act1sandbox/level_act1sandbox_ending_3"}
+          ]
+        }
+      }
+    ]
+  }
+}
