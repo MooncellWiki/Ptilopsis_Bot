@@ -4,13 +4,9 @@ import re
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Annotated
 
-import anyio
-from pydantic import TypeAdapter
-
-from ptilopsis.jobs._story_catalog import script_path, title_key
+from ptilopsis.jobs._story_rules import Rules, script_path, title_key
 from ptilopsis.jobs.params import (
     RoguelikeTopicTable,
     SandboxPermTable,
@@ -19,7 +15,6 @@ from ptilopsis.jobs.params import (
 )
 from ptilopsis.utils.di import Depends
 
-DISPLAY_TITLES_PATH = Path(__file__).with_name("story_display_titles.json")
 WIKITEXT_SYNTAX = re.compile(r"[{}\[\]|<>\r\n]|~{3,}")
 
 
@@ -66,12 +61,18 @@ def _archive_entries(
 
 
 def build_display_titles(
-    overrides: dict[str, str],
+    rules: Rules,
     review: StoryReviewTable,
     archives: StoryReviewMetaTable,
     roguelike: RoguelikeTopicTable,
     sandbox: SandboxPermTable,
 ) -> StoryDisplayTitles:
+    overrides = {
+        title_key(entry.title): entry.display_title
+        for entry in rules.manual_stories()
+        if not entry.hidden and entry.display_title
+    }
+    overrides.update(rules.display_titles)
     review_names = _index_names(
         (entry.story_txt, entry.story_name)
         for group in review.values()
@@ -87,16 +88,4 @@ def build_display_titles(
     return StoryDisplayTitles(overrides, names)
 
 
-async def _load_display_titles(
-    review: StoryReviewTable,
-    archives: StoryReviewMetaTable,
-    roguelike: RoguelikeTopicTable,
-    sandbox: SandboxPermTable,
-) -> StoryDisplayTitles:
-    overrides = TypeAdapter(dict[str, str]).validate_json(
-        await anyio.Path(DISPLAY_TITLES_PATH).read_bytes()
-    )
-    return build_display_titles(overrides, review, archives, roguelike, sandbox)
-
-
-DisplayTitles = Annotated[StoryDisplayTitles, Depends(_load_display_titles)]
+DisplayTitles = Annotated[StoryDisplayTitles, Depends(build_display_titles)]

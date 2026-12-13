@@ -2,16 +2,11 @@
 
 from collections import Counter
 
-from ptilopsis.jobs._story_catalog import Catalog, Rules, title_key
+from ptilopsis.jobs._story_catalog import Catalog
 from ptilopsis.jobs._story_display_titles import DisplayTitles
 from ptilopsis.jobs._story_navigation import build_navigation, navigation_links
+from ptilopsis.jobs._story_rules import title_key
 from ptilopsis.jobs._story_wikitext import SUBPAGE_REQUIRED, render_story
-from ptilopsis.jobs.params import (
-    RoguelikeTopicTable,
-    SandboxPermTable,
-    StageTable,
-    StoryReviewTable,
-)
 from ptilopsis.log import logger
 from ptilopsis.utils.data import GameData
 from ptilopsis.utils.job import SkipJob, job
@@ -81,19 +76,10 @@ async def pages(
 
 
 @job
-async def navigation(
-    wiki: Wiki,
-    catalog: Catalog,
-    rules: Rules,
-    titles: DisplayTitles,
-    review: StoryReviewTable,
-    stages: StageTable,
-    roguelike: RoguelikeTopicTable,
-    sandbox: SandboxPermTable,
-) -> None:
+async def navigation(wiki: Wiki, catalog: Catalog) -> None:
     """更新剧情导航模板的主线、活动和玩法剧情索引。"""
     title = "模板:剧情导航"
-    text = build_navigation(catalog, rules, titles, review, stages, roguelike, sandbox)
+    text = build_navigation(catalog)
     if text is None:
         raise SkipJob("游戏数据缺少主线或活动剧情，跳过剧情导航更新")
     current = (await wiki.read_revisions([title])).get(title)

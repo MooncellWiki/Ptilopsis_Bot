@@ -15,16 +15,16 @@ from ptilopsis.gamedata.story_review_table import (
     StoryReviewTable,
 )
 from ptilopsis.jobs._story_catalog import (
-    RULES_PATH,
+    NavigationEntry,
     Script,
     StoryCatalog,
-    StoryRules,
     build_catalog,
 )
 from ptilopsis.jobs._story_display_titles import (
     StoryDisplayTitles,
     build_display_titles,
 )
+from ptilopsis.jobs._story_rules import RULES_PATH, StoryRules
 from ptilopsis.jobs._story_wikitext import DATA_REFERENCE
 from ptilopsis.jobs.story import navigation, pages
 from ptilopsis.utils.data import GameData
@@ -87,6 +87,7 @@ def test_catalog_uses_live_title_review_metadata_and_special_scripts() -> None:
         stages=StageTable(),
         roguelike=RoguelikeTopicTable(),
         sandbox=SandboxPermTable(),
+        titles=StoryDisplayTitles({}, {}),
     )
     story = catalog.stories[variation]
     assert story.title == "15-17 “她”/END/SP1"
@@ -112,7 +113,7 @@ def test_catalog_derives_ministory_and_archive_pages_from_game_tables() -> None:
                 "infoUnlockDatas": [
                     {"storyName": "测试幕间", "storySort": 1, "storyTxt": mini_path}
                 ],
-            }
+            },
         }
     )
     stages = StageTable.model_validate(
@@ -129,6 +130,7 @@ def test_catalog_derives_ministory_and_archive_pages_from_game_tables() -> None:
                                 "endbook_rogue_5_1": {
                                     "endingId": "ro5_ending_1",
                                     "avgId": rogue_path.upper(),
+                                    "title": "测试结局",
                                     "hasAvg": True,
                                 }
                             }
@@ -162,6 +164,9 @@ def test_catalog_derives_ministory_and_archive_pages_from_game_tables() -> None:
         stages=stages,
         roguelike=roguelike,
         sandbox=sandbox,
+        titles=build_display_titles(
+            rules, review, StoryReviewMetaTable(), roguelike, sandbox
+        ),
     )
 
     assert catalog.stories[mini_path].title == "SW-ST1 测试幕间/NBT"
@@ -171,6 +176,15 @@ def test_catalog_derives_ministory_and_archive_pages_from_game_tables() -> None:
     assert catalog.stories[sandbox_path] == Script(
         sandbox_path, "已有生息演算页", "剧情", "重启锚点"
     )
+    groups = {group.name: group.rows for group in catalog.activities}
+    assert groups["战地秘闻"]["剧情"] == [NavigationEntry(mini_path, "测试幕间")]
+    assert groups["集成战略"]["岁的界园志异"] == [
+        NavigationEntry("obt/roguelike/ro5/level_rogue5_entry", "序章"),
+        NavigationEntry(rogue_path, "测试结局"),
+    ]
+    assert groups["生息演算"]["重启锚点"] == [
+        NavigationEntry(sandbox_path, "已有生息演算页")
+    ]
 
 
 STORY = Script(
@@ -191,7 +205,8 @@ class CaptureWiki(Wiki):
     async def read_revisions(self, titles: Iterable[str]) -> dict[str, PageRevision]:
         return {title: self.pages[title] for title in titles if title in self.pages}
 
-    async def edit(self, **kwargs):
+    async def edit(self, *args, **kwargs) -> dict | None:
+        assert not args
         self.edits.append(kwargs)
         return {"edit": {"result": "Success"}}
 
@@ -276,7 +291,8 @@ async def test_pages_only_reuses_identical_text_subpage(
 @pytest.mark.anyio
 async def test_conflicting_concurrent_subpage_creation_skips_parent() -> None:
     class ConcurrentWiki(CaptureWiki):
-        async def edit(self, **kwargs):
+        async def edit(self, *args, **kwargs) -> None:
+            assert not args
             # createonly 撞到并发建页，Wiki.edit 返回 None。
             assert kwargs["createonly"] and kwargs["title"] == f"{STORY.title}/data"
             title = kwargs["title"]
@@ -293,7 +309,8 @@ async def test_conflicting_concurrent_subpage_creation_skips_parent() -> None:
 def test_display_titles_use_wiki_overrides_and_unambiguous_game_names() -> None:
     prologue_path = "obt/guide/beg/0_welcome_to_guide"
     archive_path = "obt/roguelike/ro5/level_rogue5_ending_1"
-    overrides = {"EP09/ENTRY": "EP09 前情提要"}
+    hidden_path = "activities/act13side/level_act13side_hidden_st01"
+    rules = StoryRules.model_validate_json(RULES_PATH.read_bytes())
     review = StoryReviewTable.validate_python(
         {
             "main_0": {
@@ -310,19 +327,24 @@ def test_display_titles_use_wiki_overrides_and_unambiguous_game_names() -> None:
         {
             "actArchiveResData": {
                 "avgs": {
-                    "ending": {"contentPath": archive_path.upper(), "desc": "依律镇抚"}
+                    "ending": {"contentPath": archive_path.upper(), "desc": "依律镇抚"},
+                    "hidden": {"contentPath": hidden_path, "desc": "游戏标题"},
                 }
             }
         }
     )
     titles = build_display_titles(
-        overrides, review, archives, RoguelikeTopicTable(), SandboxPermTable()
+        rules, review, archives, RoguelikeTopicTable(), SandboxPermTable()
     )
     assert titles.for_page("新页", archive_path) == "依律镇抚"
     assert titles.for_page("新页", "obt/guide/conflict") is None
     assert titles.for_page("新页", "obt/guide/unsafe") is None
     assert titles.for_page("W2G/BEG", prologue_path) == "序章·上"
-    assert titles.for_page("EP09/ENTRY", prologue_path) == "EP09 前情提要"
+    assert titles.overrides["RO2-BEG/NBT"] == "序章"
+    assert titles.overrides["EP09/ENTRY"] == "EP09 前情提要"
+    assert titles.overrides["CFA-01/NBT"] == "泰拉与电影资料"
+    assert titles.for_page("NL-HD-1/NBT", hidden_path) == "游戏标题"
+    assert "RO6-END-5/NBT" not in titles.overrides
 
 
 def navigation_review() -> dict[str, StoryReviewGroupClientData]:
@@ -370,30 +392,34 @@ async def update_navigation(
     wiki: Wiki, review: dict[str, StoryReviewGroupClientData]
 ) -> None:
     rules = StoryRules.model_validate_json(RULES_PATH.read_bytes())
-    stages = StageTable()
-    roguelike = RoguelikeTopicTable()
-    sandbox = SandboxPermTable()
     catalog = build_catalog(
         review,
         {},
         rules,
         {"obt/main/intro": {"现有序章页"}},
-        stages=stages,
-        roguelike=roguelike,
-        sandbox=sandbox,
+        stages=StageTable(),
+        roguelike=RoguelikeTopicTable(),
+        sandbox=SandboxPermTable(),
+        titles=StoryDisplayTitles({}, {}),
     )
-    titles = build_display_titles(
-        {}, review, StoryReviewMetaTable(), roguelike, sandbox
-    )
-    await navigation.func(
-        wiki, catalog, rules, titles, review, stages, roguelike, sandbox
-    )
+    await navigation.func(wiki, catalog)
 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("keep", [None, "main_0", "act_test"])
 async def test_manual_links_cannot_mask_missing_review_groups(keep: str | None) -> None:
     review = {key: group for key, group in navigation_review().items() if key == keep}
+    wiki = CaptureWiki(revision("模板:剧情导航", "既有模板"))
+    with pytest.raises(SkipJob, match="主线或活动"):
+        await update_navigation(wiki, review)
+    assert wiki.edits == []
+
+
+@pytest.mark.anyio
+async def test_unresolved_review_links_cannot_enable_navigation() -> None:
+    review = navigation_review()
+    [intro] = review["main_0"].info_unlock_datas or []
+    intro.story_code = None
     wiki = CaptureWiki(revision("模板:剧情导航", "既有模板"))
     with pytest.raises(SkipJob, match="主线或活动"):
         await update_navigation(wiki, review)
@@ -422,6 +448,8 @@ async def test_navigation_updates_existing_template_from_the_shared_catalog() ->
     assert "{{Navbox|child" in text
     assert text.count("[[现有序章页|0-1 测试 行动前]]") == 2
     assert text.count("[[EV-1 开场/NBT|EV-1 开场]]") == 2
+    assert text.count("[[EP09/ENTRY|EP09 序曲]]") == 2
+    assert "RO6-END-5" not in text
     assert "EV-2" not in text
     assert "{{{nocat|no}}}" in text
     unchanged = CaptureWiki(replace(template, text=text))
