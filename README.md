@@ -22,6 +22,7 @@ ptilopsis/
 ├── gamedata/          # 各表的 pydantic 模型（由 FBS 生成，见下文「数据模型」）+ 客户端展示规则
 ├── jobs/              # 各类 Wiki 更新任务
 │   ├── basic.py           # 干员基础信息（含后勤技能详情）
+│   ├── avatar.py          # 干员头像微件的职业和稀有度
 │   ├── sidebar.py         # 侧边栏干员一览
 │   ├── charword.py        # 干员语音 / 档案
 │   ├── skin.py            # 皮肤 / 立绘
@@ -134,7 +135,7 @@ ptil [flags] [modes ...]
 
 | 模式 | 包含任务 |
 | --- | --- |
-| `new` | 新干员相关：`sidebar.update` → `basic.run` → `charword.run` |
+| `new` | 新干员相关：`sidebar.update` → `basic.run` → `avatar.update` → `charword.run` |
 | `regular` | 常规更新：基建、关卡、敌人、皮肤、家具、道具、新模组、收藏品、活动、任务、属性、勋章、剧情、术语 |
 | `special` | 干员详情 / 密录、悖论模拟、剿灭、语音补全等 |
 | `jp` | JP 服增量更新 |
@@ -162,6 +163,16 @@ ptil --dev regular
 ptil --dev relic
 ptil relic
 ```
+
+### 干员头像（`avatar.update`）
+
+`new` 在创建干员页后同步[微件:干员头像](https://prts.wiki/w/微件:干员头像)的 `ops` 表。
+干员名、职业和稀有度（0～5）直接取自国服 `character_table` 和 `char_patch_table`。
+升变形态按职业区分页名，如 `阿米娅(医疗)`。卫戍协议的同名干员和集成战略版暮落按角色 ID 加上对应的页名后缀。
+
+任务保留游戏数据未收录的旧条目，图标链接和显示代码保持原样。数据相同时不提交编辑，
+遇到编辑冲突时留待下次运行。可用 `ptil --dev avatar.update` 单独预览，
+用 `ptil avatar.update` 同步。写入需要 Wiki 机器人账号及其机器人密码具备 `editwidgets` 权限。
 
 ### 收藏品页面（`relic`）
 

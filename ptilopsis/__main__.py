@@ -13,7 +13,7 @@ from ptilopsis.utils.wiki import Wiki
 
 MODE_JOBS: dict[str, list[str]] = {
     # 先 sidebar，避免影响 old_num
-    "new": ["sidebar.update", "basic.run", "charword.run"],
+    "new": ["sidebar.update", "basic.run", "avatar.update", "charword.run"],
     "regular": [
         "stage.run",
         "enemy.run",
