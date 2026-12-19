@@ -24,6 +24,13 @@ def test_expands_modes_in_declared_order() -> None:
     ]
 
 
+def test_new_updates_avatars_once_after_operator_pages() -> None:
+    discover_jobs()
+    jobs = jobs_for(("new",))
+    assert jobs.index("basic.run") < jobs.index("avatar.update")
+    assert jobs_for(("new", "avatar.update")) == jobs
+
+
 def test_regular_runs_story_once_after_review() -> None:
     discover_jobs()
     regular = jobs_for(("regular",))
