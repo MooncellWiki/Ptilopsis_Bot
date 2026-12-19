@@ -3,8 +3,9 @@ from dataclasses import replace
 
 import pytest
 
+from ptilopsis.gamedata.char_patch_table import CharPatchData
 from ptilopsis.gamedata.character_table import CharacterData
-from ptilopsis.jobs.avatar import merge_ops, update
+from ptilopsis.jobs.avatar import collect_ops, merge_ops, update
 from ptilopsis.utils.job import SkipJob
 from ptilopsis.utils.wiki import PageRevision, Wiki
 
@@ -30,18 +31,11 @@ PAGE = PageRevision(
 class AvatarWiki(Wiki):
     def __init__(self, page: PageRevision | None = PAGE) -> None:
         self.page = page
-        self.rows = [{"name": "阿米娅(近卫)", "profession": "近卫", "rarity": "4"}]
         self.edits = []
 
     async def read_revisions(self, titles: Iterable[str]) -> dict[str, PageRevision]:
         assert list(titles) == [TITLE]
         return {TITLE: self.page} if self.page else {}
-
-    async def cargo_rows(self, table: str, fields: str, *, order_by: str) -> list[dict]:
-        assert table == "chara"
-        assert fields == "_pageName=name,profession,rarity"
-        assert order_by == "_pageID,_ID"
-        return self.rows
 
     async def edit(self, *args, **kwargs) -> dict:
         assert not args
@@ -50,20 +44,25 @@ class AvatarWiki(Wiki):
 
 
 @pytest.mark.anyio
-async def test_update_merges_cargo_and_new_operators_without_touching_widget_code():
+async def test_update_merges_gamedata_without_touching_manual_rows_or_widget_code():
     wiki = AvatarWiki()
     chars = {
         "new": CharacterData(name=" Lancet-2 ", profession="MEDIC", rarity="TIER_1"),
         "token": CharacterData(name="召唤物", profession="TOKEN"),
         "trap": CharacterData(name="装置", profession="TRAP"),
-        "npc": CharacterData(
-            name="预备干员-术师",
-            profession="CASTER",
-            rarity="TIER_4",
-            is_not_obtainable=True,
-        ),
     }
-    await update.func(wiki, chars)
+    patches = CharPatchData.model_validate(
+        {
+            "patchChars": {
+                "char_1001_amiya2": {
+                    "name": "阿米娅",
+                    "profession": "WARRIOR",
+                    "rarity": "TIER_5",
+                }
+            }
+        }
+    )
+    await update.func(wiki, chars, patches)
     [edit] = wiki.edits
     assert edit["title"] == TITLE
     assert edit["baserevid"] == PAGE.revid and edit["nocreate"]
@@ -74,18 +73,64 @@ async def test_update_merges_cargo_and_new_operators_without_touching_widget_cod
         "    '预备干员-术师'=>['术师', '2']" + END
     )
     wiki.page = replace(PAGE, text=edit["text"])
-    await update.func(wiki, chars)
+    await update.func(wiki, chars, patches)
     assert wiki.edits == [edit]
 
 
 @pytest.mark.anyio
-async def test_cargo_corrects_existing_entry_and_takes_priority_over_game_name():
-    wiki = AvatarWiki()
-    wiki.rows = [{"name": "阿米娅", "profession": "术师", "rarity": "4"}]
-    wiki.page = replace(PAGE, text=PAGE.text.replace("'术师', '4'", "'近卫', '5'"))
-    char = CharacterData(name="阿米娅", profession="MEDIC", rarity="TIER_5")
-    await update.func(wiki, {"amiya": char})
+async def test_gamedata_corrects_existing_profession_and_rarity():
+    wiki = AvatarWiki(
+        replace(PAGE, text=PAGE.text.replace("'术师', '4'", "'近卫', '5'"))
+    )
+    char = CharacterData(name="阿米娅", profession="CASTER", rarity="TIER_5")
+    await update.func(wiki, {"char_002_amiya": char}, CharPatchData())
     assert wiki.edits[0]["text"] == PAGE.text
+
+
+def test_ops_distinguishes_unobtainable_operators_and_patch_forms():
+    def npc(name: str, profession: str, rarity: str) -> CharacterData:
+        return CharacterData(
+            name=name, profession=profession, rarity=rarity, is_not_obtainable=True
+        )
+
+    chars = {
+        "char_002_amiya": CharacterData(
+            name="阿米娅", profession="CASTER", rarity="TIER_5"
+        ),
+        "char_4025_aprot2": CharacterData(
+            name="暮落", profession="TANK", rarity="TIER_5"
+        ),
+        "char_512_aprot": npc("暮落", "TANK", "TIER_5"),
+        "char_505_rcast": npc("预备干员-术师", "CASTER", "TIER_3"),
+        "char_604_ccast": npc("预备干员-术师", "CASTER", "TIER_4"),
+        "char_508_aguard": npc("Sharp", "WARRIOR", "TIER_5"),
+        "char_609_acguad": npc("Sharp", "WARRIOR", "TIER_6"),
+        "char_614_acsupo": npc("Raidian", "SUPPORT", "TIER_6"),
+        "char_617_sharp2": npc("领主·Sharp", "WARRIOR", "TIER_6"),
+    }
+    patches = CharPatchData.model_validate(
+        {
+            "patchChars": {
+                "char_1037_amiya3": {
+                    "name": "阿米娅",
+                    "profession": "MEDIC",
+                    "rarity": "TIER_5",
+                }
+            }
+        }
+    )
+    assert collect_ops(chars, patches) == {
+        "阿米娅": ("术师", "4"),
+        "阿米娅(医疗)": ("医疗", "4"),
+        "暮落": ("重装", "4"),
+        "暮落(集成战略)": ("重装", "4"),
+        "预备干员-术师": ("术师", "2"),
+        "预备干员-术师(卫戍协议)": ("术师", "3"),
+        "Sharp": ("近卫", "4"),
+        "Sharp(卫戍协议)": ("近卫", "5"),
+        "Raidian(卫戍协议)": ("辅助", "5"),
+        "领主·Sharp": ("近卫", "5"),
+    }
 
 
 def test_quoted_name_round_trips_and_unchanged_rows_keep_their_order():
@@ -113,26 +158,29 @@ def test_quoted_name_round_trips_and_unchanged_rows_keep_their_order():
 )
 async def test_unexpected_widget_is_not_rewritten(page: PageRevision | None):
     wiki = AvatarWiki(page)
+    chars = {
+        "char_113_cqbw": CharacterData(name="W", profession="SNIPER", rarity="TIER_6")
+    }
     with pytest.raises(SkipJob):
-        await update.func(wiki, {})
+        await update.func(wiki, chars, CharPatchData())
     assert not wiki.edits
 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    "rows",
+    "chars",
     [
         [],
-        [{"profession": "狙击", "rarity": "5"}],
-        [{"name": "W", "profession": "狙击", "rarity": "5"}] * 2,
-        [{"name": "W", "profession": "未知", "rarity": "5"}],
-        [{"name": "W", "profession": "狙击", "rarity": "6"}],
-        [{"name": "分隔符}-->", "profession": "狙击", "rarity": "5"}],
+        [CharacterData(profession="SNIPER")],
+        [CharacterData(name="W", profession="SNIPER")] * 2,
+        [CharacterData(name="W", profession="UNKNOWN")],
+        [CharacterData(name="W", profession="SNIPER", rarity="TIER_7")],
+        [CharacterData(name="分隔符}-->", profession="SNIPER")],
     ],
 )
-async def test_invalid_cargo_never_writes_the_widget(rows: list[dict[str, str]]):
+async def test_invalid_gamedata_never_writes_the_widget(chars: list[CharacterData]):
     wiki = AvatarWiki()
-    wiki.rows = rows
+    table = {f"char_{i}": char for i, char in enumerate(chars)}
     with pytest.raises(SkipJob):
-        await update.func(wiki, {})
+        await update.func(wiki, table, CharPatchData())
     assert not wiki.edits

@@ -1,9 +1,10 @@
 """同步「微件:干员头像」中的干员名、职业和稀有度。"""
 
 import re
+from itertools import chain
 
-from ptilopsis.jobs.basic import iter_operators, trans_profession, trans_rarity
-from ptilopsis.jobs.params import CharacterTable
+from ptilopsis.jobs.basic import trans_profession, trans_rarity
+from ptilopsis.jobs.params import CharacterTable, CharPatchTable
 from ptilopsis.utils.job import SkipJob, job
 from ptilopsis.utils.wiki import Wiki
 
@@ -13,6 +14,53 @@ OPS_END = "\n]}-->"
 PROFESSIONS = {"先锋", "近卫", "重装", "狙击", "术师", "医疗", "辅助", "特种"}
 RARITIES = {"0", "1", "2", "3", "4", "5"}
 ENTRY = re.compile(r"    '((?:[^'\\\n]|\\')+)'=>\['([^'\n]+)', '([0-5])'\]")
+
+# Wiki 对这些干员使用带「(卫戍协议)」的页名。领主·Sharp 等仍用原名。
+AUTOCHESS_IDS = {
+    "char_600_cpione",
+    "char_601_cguard",
+    "char_602_cdfend",
+    "char_603_csnipe",
+    "char_604_ccast",
+    "char_605_cmedic",
+    "char_606_csuppo",
+    "char_607_cspec",
+    "char_608_acpion",
+    "char_609_acguad",
+    "char_610_acfend",
+    "char_611_acnipe",
+    "char_612_accast",
+    "char_613_acmedc",
+    "char_614_acsupo",
+    "char_615_acspec",
+}
+
+
+def collect_ops(
+    character_table: CharacterTable, char_patch_table: CharPatchTable
+) -> dict[str, tuple[str, str]]:
+    """保留不可获得的玩法干员，按 Wiki 页名区分同名角色和升变形态。"""
+    patches = char_patch_table.patch_chars or {}
+    ops: dict[str, tuple[str, str]] = {}
+    for char_id, char in chain(character_table.items(), patches.items()):
+        if char.profession in ("TOKEN", "TRAP"):
+            continue
+        name = (char.name or "").strip()
+        if not name:
+            raise SkipJob(f"干员缺少名称：{char_id}")
+        profession = trans_profession(char.profession) or ""
+        if char_id in patches:
+            name += f"({profession})"
+        elif char_id in AUTOCHESS_IDS:
+            name += "(卫戍协议)"
+        elif char_id == "char_512_aprot":
+            name += "(集成战略)"
+        if name in ops:
+            raise SkipJob(f"干员页名重复：{name} ({char_id})")
+        ops[name] = profession, str(trans_rarity(char.rarity))
+    if not ops:
+        raise SkipJob("游戏数据中没有干员")
+    return ops
 
 
 def merge_ops(text: str, updates: dict[str, tuple[str, str]]) -> str:
@@ -50,34 +98,14 @@ def merge_ops(text: str, updates: dict[str, tuple[str, str]]) -> str:
 
 
 @job
-async def update(wiki: Wiki, character_table: CharacterTable) -> None:
+async def update(
+    wiki: Wiki, character_table: CharacterTable, char_patch_table: CharPatchTable
+) -> None:
     current = (await wiki.read_revisions([TITLE])).get(TITLE)
     if current is None or current.redirect or current.contentmodel != "wikitext":
         raise SkipJob(f"{TITLE} 不存在或无法编辑")
 
-    # 页名能区分升变和卫戍协议等同名干员。
-    rows = await wiki.cargo_rows(
-        "chara", "_pageName=name,profession,rarity", order_by="_pageID,_ID"
-    )
-    if not rows:
-        raise SkipJob("chara 表为空")
-    ops: dict[str, tuple[str, str]] = {}
-    for row in rows:
-        name = row.get("name")
-        if not isinstance(name, str) or not name:
-            raise SkipJob("chara 表中存在缺少页名的干员")
-        if name in ops:
-            raise SkipJob(f"chara 表中干员名重复：{name}")
-        ops[name] = row.get("profession") or "", str(row.get("rarity"))
-
-    # 新建干员页可能还没进 Cargo，沿用 basic.run 的筛选及字段转换。
-    for _, char in iter_operators(character_table):
-        if char.name and char.name not in ops:
-            ops[char.name] = (
-                trans_profession(char.profession) or "",
-                str(trans_rarity(char.rarity)),
-            )
-
+    ops = collect_ops(character_table, char_patch_table)
     await wiki.edit_revision(
         current, merge_ops(current.text, ops), "更新干员头像的职业和稀有度"
     )
