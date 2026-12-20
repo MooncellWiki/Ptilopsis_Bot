@@ -1,15 +1,14 @@
-"""新建 StoryPlayer 剧情页，更新剧情导航模板。"""
+"""新建缺失的 StoryPlayer 剧情页。"""
 
 from collections import Counter
 
 from ptilopsis.jobs._story_catalog import Catalog
 from ptilopsis.jobs._story_display_titles import DisplayTitles
-from ptilopsis.jobs._story_navigation import build_navigation, navigation_links
 from ptilopsis.jobs._story_rules import title_key
 from ptilopsis.jobs._story_wikitext import SUBPAGE_REQUIRED, render_story
 from ptilopsis.log import logger
 from ptilopsis.utils.data import GameData
-from ptilopsis.utils.job import SkipJob, job
+from ptilopsis.utils.job import job
 from ptilopsis.utils.wiki import Wiki
 
 
@@ -73,20 +72,3 @@ async def pages(
             display_title=titles.for_page(story.title, story.path),
         )
         await wiki.create(story.title, text, summary="发布剧情")
-
-
-@job
-async def navigation(wiki: Wiki, catalog: Catalog) -> None:
-    """更新剧情导航模板的主线、活动和玩法剧情索引。"""
-    title = "模板:剧情导航"
-    text = build_navigation(catalog)
-    if text is None:
-        raise SkipJob("游戏数据缺少主线或活动剧情，跳过剧情导航更新")
-    current = (await wiki.read_revisions([title])).get(title)
-    if current is None or current.redirect or current.contentmodel != "wikitext":
-        raise SkipJob("剧情导航模板不存在或无法编辑")
-    missing = navigation_links(current.text) - navigation_links(text)
-    if missing:
-        sample = "、".join(sorted(missing)[:5])
-        raise SkipJob(f"新导航缺少 {len(missing)} 个已有剧情链接，跳过更新：{sample}")
-    await wiki.edit_revision(current, text, "更新剧情导航", bot=False)

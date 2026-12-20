@@ -1,13 +1,13 @@
-"""从国服数据和 Wiki 特例生成剧情页目录与导航分组。"""
+"""从国服数据和 Wiki 特例生成剧情页目录。"""
 
 import re
 from collections import defaultdict
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from itertools import chain
 from typing import Annotated
 
 from ptilopsis.gamedata.story_review_table import StoryReviewGroupClientData
-from ptilopsis.jobs._story_display_titles import DisplayTitles, StoryDisplayTitles
 from ptilopsis.jobs._story_rules import (
     Rules,
     StoryEntry,
@@ -38,42 +38,27 @@ class Script:
 
 
 @dataclass(frozen=True)
-class NavigationEntry:
-    path: str
-    label: str
-
-
-@dataclass(frozen=True)
-class NavigationGroup:
-    name: str
-    rows: dict[str, list[NavigationEntry]]
-    curated: bool = False
-
-
-@dataclass(frozen=True)
 class StoryCatalog:
     stories: dict[str, Script]
     published_paths: set[str]
-    main: list[NavigationGroup] = field(default_factory=list)
-    activities: list[NavigationGroup] = field(default_factory=list)
 
 
-def _review_names(
+def _review_title(
     entry: StoryEntry, avg_tags: dict[str, str], activity_code: str | None
-) -> tuple[str | None, str]:
-    """按回顾条目推导页名和导航文案，缺少页名时仍可按路径关联特例。"""
+) -> str | None:
+    """按回顾条目推导页名，缺少页名时仍可按路径关联特例。"""
     name = (entry.story_name or "").strip()
     if activity_code:
-        return f"{activity_code}-ST{entry.story_sort:g} {name}/NBT", name
+        return f"{activity_code}-ST{entry.story_sort:g} {name}/NBT"
     code = (entry.story_code or "").strip()
-    tag = entry.avg_tag or ""
+    tag = entry.avg_tag
+    if not code or not tag:
+        return None
     subpage = avg_tags.get(tag, tag)
     if entry.story_review_type == "SP":
-        return (f"{code}/{subpage}" if code and tag else None), name
+        return f"{code}/{subpage}"
     base = f"{code} {name}".strip()
-    title = f"{base}/{subpage}" if code and tag else None
-    label = f"{base} {tag}".strip() if tag in avg_tags and subpage != "NBT" else base
-    return title, label
+    return f"{base}/{subpage}"
 
 
 def _script(
@@ -193,44 +178,26 @@ def _review_entries(
     return entries
 
 
-def _manual_groups(
+def _manual_stories(
     rules: StoryRules,
-    stories: dict[str, Script],
     metadata: dict[str, tuple[str, str]],
     published: dict[str, set[str]],
-    archives: dict[str, dict[str, list[NavigationEntry]]],
-) -> dict[str, list[NavigationGroup]]:
-    sections: dict[str, list[NavigationGroup]] = {"main": [], "activities": []}
-    for section, groups in sections.items():
+) -> Iterator[Script]:
+    # 旧导航配置仍提供独立剧情的页名、类型和分组。
+    for section in ("main", "activities"):
         for group in rules.navigation.get(section, []):
-            generated = archives.pop(group.name, {}) if section == "activities" else {}
-            rows = {}
             for row, entries in group.rows.items():
-                links = []
                 for manual in entries:
                     if manual.hidden:
                         continue
-                    path = manual.path
-                    kind, name = metadata.get(path, (group.kind, row))
-                    stories[path] = _script(
-                        path,
+                    kind, name = metadata.get(manual.path, (group.kind, row))
+                    yield _script(
+                        manual.path,
                         manual.title,
                         manual.kind or kind,
                         manual.group or name,
                         published,
                     )
-                    links.append(NavigationEntry(path, manual.label))
-                # 集成战略的首条手工记录是序章，游戏档案结局接在其后。
-                links[1:1] = generated.pop(row, [])
-                if links:
-                    rows[row] = links
-            rows.update(generated)
-            if rows:
-                groups.append(NavigationGroup(group.name, rows, curated=True))
-    for name, rows in archives.items():
-        if rows:
-            sections["activities"].append(NavigationGroup(name, rows, curated=True))
-    return sections
 
 
 def build_catalog(
@@ -242,7 +209,6 @@ def build_catalog(
     stages: StageTable,
     roguelike: RoguelikeTopicTable,
     sandbox: SandboxPermTable,
-    titles: StoryDisplayTitles,
 ) -> StoryCatalog:
     char_names = {
         char_id.split("_", 2)[2]: char.name
@@ -252,13 +218,11 @@ def build_catalog(
     activity_codes = _activity_codes(review, stages)
     stories: dict[str, Script] = {}
     metadata: dict[str, tuple[str, str]] = {}
-    review_rows: list[tuple[str, str, str, list[NavigationEntry]]] = []
     for group_id, group in review.items():
         entries = _review_entries(group_id, group, rules)
         kind = rules.act_type.get(group.act_type, "")
         group_name = group.name or group_id
         memory = MEMORY_GROUP.fullmatch(group_id)
-        links = []
         activity_code = activity_codes.get(group_id)
         for entry in entries:
             path = script_path(entry.story_txt or "")
@@ -282,41 +246,21 @@ def build_catalog(
             metadata[path] = (kind, group_name)
             if entry.story_can_show == -1:
                 continue
-            page, label = _review_names(entry, rules.avg_tag, activity_code)
-            if page:
+            if page := _review_title(entry, rules.avg_tag, activity_code):
                 stories[path] = _script(path, page, kind, group_name, published)
-            links.append(NavigationEntry(path, label))
-        if group.info_unlock_datas and links:
-            section = "main" if group_id.startswith("main_") else "activities"
-            review_rows.append((section, group_name, kind, links))
 
     manual_paths = rules.manual_paths
-    archives = {}
-    for name, scripts in (
-        ("集成战略", _roguelike_stories(roguelike)),
-        ("生息演算", _sandbox_stories(sandbox)),
-    ):
-        rows: dict[str, list[NavigationEntry]] = {}
-        for script in scripts:
-            if script.path in manual_paths:
-                continue
-            kind, group_name = metadata.get(script.path, (script.kind, script.group))
-            story = _script(script.path, script.title, kind, group_name, published)
-            stories[story.path] = story
-            label = titles.for_page(story.title, story.path) or story.title
-            rows.setdefault(script.group, []).append(NavigationEntry(story.path, label))
-        archives[name] = rows
+    for script in chain(_roguelike_stories(roguelike), _sandbox_stories(sandbox)):
+        if script.path in manual_paths:
+            continue
+        kind, group_name = metadata.get(script.path, (script.kind, script.group))
+        stories[script.path] = _script(
+            script.path, script.title, kind, group_name, published
+        )
 
-    sections = _manual_groups(rules, stories, metadata, published, archives)
-    # 部分回顾条目需要靠手工配置或玩法档案补全页名。
-    for section, name, kind, links in review_rows:
-        resolved = [link for link in links if link.path in stories]
-        if resolved:
-            sections[section].append(NavigationGroup(name, {kind: resolved}))
-
-    return StoryCatalog(
-        stories, set(published), sections["main"], sections["activities"]
-    )
+    for story in _manual_stories(rules, metadata, published):
+        stories[story.path] = story
+    return StoryCatalog(stories, set(published))
 
 
 async def _load_catalog(
@@ -327,7 +271,6 @@ async def _load_catalog(
     roguelike: RoguelikeTopicTable,
     sandbox: SandboxPermTable,
     rules: Rules,
-    titles: DisplayTitles,
 ) -> StoryCatalog:
     rows = await wiki.cargo_rows(
         "story", "_pageName=title,textPath", order_by="_pageID,_ID"
@@ -344,7 +287,6 @@ async def _load_catalog(
         stages=stages,
         roguelike=roguelike,
         sandbox=sandbox,
-        titles=titles,
     )
 
 

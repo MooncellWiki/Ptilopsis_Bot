@@ -141,7 +141,7 @@ ptil [flags] [modes ...]
 | `jp` | JP 服增量更新 |
 | `weedy` | 高规格自动任务 |
 | `relic` | 单独维护集成战略收藏品页面（`regular` 已包含）：新建缺失的页面，给已有页面补上新主题（见下文） |
-| `story` | 新建缺失的剧情页，更新模板:剧情导航（`regular` 已包含） |
+| `story` | 新建缺失的剧情页（`regular` 已包含）。剧情导航由 `Widget:StoryNavigation` 读取 Torappu 索引 |
 | `demand` | 占位 / 调试入口 |
 
 ### 常用调用示例
