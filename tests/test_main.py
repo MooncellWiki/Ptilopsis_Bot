@@ -35,8 +35,9 @@ def test_regular_runs_story_once_after_review() -> None:
     discover_jobs()
     regular = jobs_for(("regular",))
     start = regular.index("story_review.run") + 1
-    assert regular[start : start + 2] == ["story.pages", "story.navigation"]
-    assert jobs_for(("regular", "story", "story.pages", "story.navigation")) == regular
+    assert regular[start] == "story.pages"
+    assert "story.navigation" not in regular
+    assert jobs_for(("regular", "story", "story.pages")) == regular
 
 
 def test_appends_job_names_after_modes() -> None:

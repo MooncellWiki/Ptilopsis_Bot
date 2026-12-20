@@ -10,12 +10,8 @@ from ptilopsis.gamedata.roguelike_topic_table import RoguelikeTopicTable
 from ptilopsis.gamedata.sandbox_perm_table import SandboxPermTable
 from ptilopsis.gamedata.stage_table import StageTable
 from ptilopsis.gamedata.story_review_meta_table import StoryReviewMetaTable
-from ptilopsis.gamedata.story_review_table import (
-    StoryReviewGroupClientData,
-    StoryReviewTable,
-)
+from ptilopsis.gamedata.story_review_table import StoryReviewTable
 from ptilopsis.jobs._story_catalog import (
-    NavigationEntry,
     Script,
     StoryCatalog,
     build_catalog,
@@ -26,17 +22,16 @@ from ptilopsis.jobs._story_display_titles import (
 )
 from ptilopsis.jobs._story_rules import RULES_PATH, StoryRules
 from ptilopsis.jobs._story_wikitext import DATA_REFERENCE
-from ptilopsis.jobs.story import navigation, pages
+from ptilopsis.jobs.story import pages
 from ptilopsis.utils.data import GameData
-from ptilopsis.utils.job import SkipJob, registered_jobs
+from ptilopsis.utils.job import registered_jobs
 from ptilopsis.utils.wiki import PageRevision, Wiki
 
 
-def test_story_exposes_only_page_creation_and_navigation() -> None:
-    assert jobs_for(("story",)) == ["story.pages", "story.navigation"]
+def test_story_exposes_only_page_creation() -> None:
+    assert jobs_for(("story",)) == ["story.pages"]
     assert {job.name for job in registered_jobs() if job.name.startswith("story.")} == {
         "story.pages",
-        "story.navigation",
     }
 
 
@@ -68,7 +63,14 @@ def test_catalog_uses_live_title_review_metadata_and_special_scripts() -> None:
                         "storyName": "黑兔子,白兔子",
                         "avgTag": "行动前",
                         "storyTxt": renamed,
-                    }
+                    },
+                    {
+                        "storyCode": "6-17",
+                        "storyName": "隐藏",
+                        "avgTag": "幕间",
+                        "storyTxt": "obt/main/hidden",
+                        "storyCanShow": -1,
+                    },
                 ],
             },
             "story_otter_set_1": {
@@ -87,12 +89,12 @@ def test_catalog_uses_live_title_review_metadata_and_special_scripts() -> None:
         stages=StageTable(),
         roguelike=RoguelikeTopicTable(),
         sandbox=SandboxPermTable(),
-        titles=StoryDisplayTitles({}, {}),
     )
     story = catalog.stories[variation]
     assert story.title == "15-17 “她”/END/SP1"
     assert story.group == "离解复合"
     assert catalog.stories[renamed].title == "6-16 黑兔子，白兔子/BEG"
+    assert "obt/main/hidden" not in catalog.stories
     assert catalog.published_paths == {renamed}
     assert catalog.stories["obt/memory/story_otter_1_2"].title == "梅尔/干员密录/1-2"
     ending = catalog.stories["obt/roguelike/ro6/level_rogue6_ending_4"]
@@ -164,9 +166,6 @@ def test_catalog_derives_ministory_and_archive_pages_from_game_tables() -> None:
         stages=stages,
         roguelike=roguelike,
         sandbox=sandbox,
-        titles=build_display_titles(
-            rules, review, StoryReviewMetaTable(), roguelike, sandbox
-        ),
     )
 
     assert catalog.stories[mini_path].title == "SW-ST1 测试幕间/NBT"
@@ -176,15 +175,10 @@ def test_catalog_derives_ministory_and_archive_pages_from_game_tables() -> None:
     assert catalog.stories[sandbox_path] == Script(
         sandbox_path, "已有生息演算页", "剧情", "重启锚点"
     )
-    groups = {group.name: group.rows for group in catalog.activities}
-    assert groups["战地秘闻"]["剧情"] == [NavigationEntry(mini_path, "测试幕间")]
-    assert groups["集成战略"]["岁的界园志异"] == [
-        NavigationEntry("obt/roguelike/ro5/level_rogue5_entry", "序章"),
-        NavigationEntry(rogue_path, "测试结局"),
-    ]
-    assert groups["生息演算"]["重启锚点"] == [
-        NavigationEntry(sandbox_path, "已有生息演算页")
-    ]
+    intro = "obt/roguelike/ro5/level_rogue5_entry"
+    assert catalog.stories[intro] == Script(
+        intro, "RO5-BEG/NBT", "剧情", "岁的界园志异"
+    )
 
 
 STORY = Script(
@@ -244,6 +238,18 @@ async def test_pages_creates_inline_story_with_cargo_fields() -> None:
         "{{剧情模拟器|文本路径=obt/main/level_main_00-01_beg|剧情类型=主线"
         "|剧情分组=黑暗时代·上|文本数据=\n[Dialog]\n正文\n}}\n{{剧情导航}}"
     )
+
+
+@pytest.mark.anyio
+async def test_memory_page_keeps_its_own_category_without_navigation() -> None:
+    story = replace(STORY, kind="干员密录", title="梅尔/干员密录/1")
+    wiki = CaptureWiki()
+    data = Mock(spec=GameData)
+    data.get_txt.return_value = "[Dialog]\n正文"
+    await pages.func(wiki, data, StoryCatalog({story.path: story}, set()), TITLES)
+    [edit] = wiki.edits
+    assert edit["text"].endswith("[[分类:干员密录]]")
+    assert "{{剧情导航}}" not in edit["text"]
 
 
 @pytest.mark.anyio
@@ -345,113 +351,3 @@ def test_display_titles_use_wiki_overrides_and_unambiguous_game_names() -> None:
     assert titles.overrides["CFA-01/NBT"] == "泰拉与电影资料"
     assert titles.for_page("NL-HD-1/NBT", hidden_path) == "游戏标题"
     assert "RO6-END-5/NBT" not in titles.overrides
-
-
-def navigation_review() -> dict[str, StoryReviewGroupClientData]:
-    intro = "obt/main/intro"
-    event = "activities/test/entry"
-    hidden = "activities/test/hidden"
-    return StoryReviewTable.validate_python(
-        {
-            "main_0": {
-                "name": "序章",
-                "actType": "MAIN_STORY",
-                "infoUnlockDatas": [
-                    {
-                        "storyCode": "0-1",
-                        "storyName": "测试",
-                        "avgTag": "行动前",
-                        "storyTxt": intro,
-                    }
-                ],
-            },
-            "act_test": {
-                "name": "测试活动",
-                "actType": "ACTIVITY_STORY",
-                "infoUnlockDatas": [
-                    {
-                        "storyCode": "EV-1",
-                        "storyName": "开场",
-                        "avgTag": "幕间",
-                        "storyTxt": event,
-                    },
-                    {
-                        "storyCode": "EV-2",
-                        "storyName": "隐藏",
-                        "avgTag": "幕间",
-                        "storyTxt": hidden,
-                        "storyCanShow": -1,
-                    },
-                ],
-            },
-        }
-    )
-
-
-async def update_navigation(
-    wiki: Wiki, review: dict[str, StoryReviewGroupClientData]
-) -> None:
-    rules = StoryRules.model_validate_json(RULES_PATH.read_bytes())
-    catalog = build_catalog(
-        review,
-        {},
-        rules,
-        {"obt/main/intro": {"现有序章页"}},
-        stages=StageTable(),
-        roguelike=RoguelikeTopicTable(),
-        sandbox=SandboxPermTable(),
-        titles=StoryDisplayTitles({}, {}),
-    )
-    await navigation.func(wiki, catalog)
-
-
-@pytest.mark.anyio
-@pytest.mark.parametrize("keep", [None, "main_0", "act_test"])
-async def test_manual_links_cannot_mask_missing_review_groups(keep: str | None) -> None:
-    review = {key: group for key, group in navigation_review().items() if key == keep}
-    wiki = CaptureWiki(revision("模板:剧情导航", "既有模板"))
-    with pytest.raises(SkipJob, match="主线或活动"):
-        await update_navigation(wiki, review)
-    assert wiki.edits == []
-
-
-@pytest.mark.anyio
-async def test_unresolved_review_links_cannot_enable_navigation() -> None:
-    review = navigation_review()
-    [intro] = review["main_0"].info_unlock_datas or []
-    intro.story_code = None
-    wiki = CaptureWiki(revision("模板:剧情导航", "既有模板"))
-    with pytest.raises(SkipJob, match="主线或活动"):
-        await update_navigation(wiki, review)
-    assert wiki.edits == []
-
-
-@pytest.mark.anyio
-@pytest.mark.parametrize("link", ["[[EV-3 旧剧情/NBT|旧剧情]]", "[[EV-3 旧剧情/NBT]]"])
-async def test_incomplete_navigation_does_not_drop_existing_links(link: str) -> None:
-    wiki = CaptureWiki(revision("模板:剧情导航", link))
-    with pytest.raises(SkipJob, match="EV-3 旧剧情/NBT"):
-        await update_navigation(wiki, navigation_review())
-    assert wiki.edits == []
-
-
-@pytest.mark.anyio
-async def test_navigation_updates_existing_template_from_the_shared_catalog() -> None:
-    template = revision("模板:剧情导航", "[[现有序章页|旧标题]][[分类:旧分类]]")
-    wiki = CaptureWiki(template)
-    await update_navigation(wiki, navigation_review())
-    [edit] = wiki.edits
-    assert (edit["title"], edit["baserevid"]) == (template.title, template.revid)
-    assert edit["nocreate"]
-    text = edit["text"]
-    assert "wikitable nodesktop" in text
-    assert "{{Navbox|child" in text
-    assert text.count("[[现有序章页|0-1 测试 行动前]]") == 2
-    assert text.count("[[EV-1 开场/NBT|EV-1 开场]]") == 2
-    assert text.count("[[EP09/ENTRY|EP09 序曲]]") == 2
-    assert "RO6-END-5" not in text
-    assert "EV-2" not in text
-    assert "{{{nocat|no}}}" in text
-    unchanged = CaptureWiki(replace(template, text=text))
-    await update_navigation(unchanged, navigation_review())
-    assert unchanged.edits == []
