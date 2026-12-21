@@ -97,6 +97,17 @@ def challenge_page() -> httpx2.Response:
 @pytest.fixture
 def no_retry_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(TorappuClient.fetch.retry, "wait", wait_none())
+    monkeypatch.setattr(TorappuClient.exists.retry, "wait", wait_none())
+
+
+async def test_exists_retries_and_rejects_challenge_page(no_retry_wait: None) -> None:
+    client, server = make_client(
+        {f"{BASE}/gamedata/{V}/levels/obt/main/a.json": challenge_page()}
+    )
+    with pytest.raises(ChallengePageError):
+        await client.exists(V, "levels/obt/main/a.json")
+    assert len(server.calls) == 3
+    assert all(method == "HEAD" for method, _ in server.calls)
 
 
 async def test_challenge_page_is_retried_with_its_cookie(no_retry_wait: None) -> None:

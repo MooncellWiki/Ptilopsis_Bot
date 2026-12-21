@@ -1356,13 +1356,22 @@ def build_normal_stage(
     if level is not None:
         tile_effects = build_tile_effects(level, table.tile_info or {})
 
+    stage_id = stage.stage_id or ""
+    # StageMap 自行解析 levelScenePairs（含截图回退），但仅靠 stageId 推导难度
+    # （#f# / #s / easy_ / tough_）。联机困难关（MULTIPLAY_V3 DIFFICULTY）敌方情报
+    # 按 FOUR_STAR 渲染而 stageId 不带突袭后缀，避免输出默认普通难度的错误地图。
+    map_level_id = stage.level_id
+    if enemy_difficulty == LevelDataDifficulty.FOUR_STAR and not (
+        stage_id.endswith("#f#") or stage_id.startswith("tough_")
+    ):
+        map_level_id = None
+
     view = BasicStageView(
         heading="普通",
         code=(stage.code or "").strip(),
         name=(stage.name or "").strip(),
-        stage_id=stage.stage_id or "",
-        # StageMap 自行解析 levelScenePairs，包括映射关卡的截图回退。
-        level_id=stage.level_id,
+        stage_id=stage_id,
+        level_id=map_level_id,
         map_override=map_override,
         stage_type=parse_stage_type(stage.stage_type),
         subtype=subtype,
@@ -1573,10 +1582,16 @@ def build_crisis_stage(
 
 
 def roguelike_level_id(stage: RoguelikeGameStageData) -> str | None:
-    """预览、敌方情报和关卡预取使用同一份集成战略关卡文件。"""
-    if stage.level_id and stage.level_replace_ids:
-        return stage.level_replace_ids[0]
-    return stage.level_id
+    """按客户端 RoguelikeDataUtil.GetStageFinalLevelId 规则解析集成战略最终关卡文件。
+
+    非空 ``levelReplaceIds`` 取最后一项有效路径（最新 DLC 替换），否则回退 ``levelId``。
+    """
+    for level_id in reversed(stage.level_replace_ids or ()):
+        if level_id and level_id.strip():
+            return level_id.strip()
+    if stage.level_id and stage.level_id.strip():
+        return stage.level_id.strip()
+    return None
 
 
 def build_roguelike_stage(
@@ -2760,9 +2775,12 @@ async def run_rogue_like(
             k for k, s in rogue_stages.items() if s.linked_stage_id == stage_key
         ]
         if len(linked_stages) >= 1:
+            if level is None:
+                logger.info(f"Cannot find level data of {stage_page_name}.")
+                continue
             assault_stage = build_roguelike_4star_stage(
                 rogue_stages[linked_stages[0]],
-                _require(level, "level"),
+                level,
                 rts.compile,
             )
         else:

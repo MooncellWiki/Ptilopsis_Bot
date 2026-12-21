@@ -192,12 +192,15 @@ class TorappuClient:
     @_transient("exists")
     async def exists(self, res_version: str, path: str) -> bool:
         """``gamedata/<res_version>/<path>`` 是否是一个存在的文件。"""
-        resp = await self.client.head(
-            self.gamedata_url(res_version, path), follow_redirects=True
-        )
+        async with self._semaphore:
+            resp = await self.client.head(
+                self.gamedata_url(res_version, path), follow_redirects=True
+            )
         if resp.status_code == 404:
             return False
         resp.raise_for_status()
+        if _is_html(resp):
+            raise ChallengePageError(f"torappu returned an HTML page for {path!r}")
         return True
 
     @_transient("list_dir")

@@ -60,6 +60,8 @@ class PageRevision:
     """读取时的服务器时间,改写页面时作为 ``starttimestamp``。"""
     redirect: bool
     contentmodel: str
+    ns: int = 0
+    """页面所属名字空间编号,0 为主名字空间。"""
 
 
 MAX_RETRY_AFTER = 300
@@ -368,7 +370,7 @@ class Wiki:
         if current.text == text:
             return True
         try:
-            await self.edit(
+            result = await self.edit(
                 title=current.title,
                 text=text,
                 summary=summary,
@@ -382,6 +384,10 @@ class Wiki:
                 raise
             logger.warning(f"页面已变更，下次重新读取：{current.title} ({exc.code})")
             return False
+        if getattr(self, "mode", "product") == "product":
+            edit = result.get("edit") if isinstance(result, dict) else None
+            if not isinstance(edit, dict) or edit.get("result") != "Success":
+                raise WikiError("editfailed", f"edit did not succeed: {result!r}")
         return True
 
     async def create(
@@ -571,6 +577,7 @@ class Wiki:
                     starttimestamp=res["curtimestamp"],
                     redirect="redirect" in page,
                     contentmodel=page.get("contentmodel", "wikitext"),
+                    ns=page.get("ns", 0),
                 )
                 for key in keys:
                     result[key] = snapshot

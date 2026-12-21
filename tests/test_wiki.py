@@ -312,6 +312,55 @@ async def test_edit_revision_detects_conflicts_and_skips_unchanged_text() -> Non
     assert server.edits == [edit]
 
 
+async def test_edit_revision_raises_when_api_returns_failure_without_error() -> None:
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        if request.method == "GET":
+            return httpx2.Response(
+                200, json={"query": {"tokens": {"csrftoken": "CSRF"}}}
+            )
+        return httpx2.Response(
+            200, json={"edit": {"result": "Failure", "captcha": {"id": "1"}}}
+        )
+
+    revision = PageRevision("页面", "原文", 100, "base", "start", False, "wikitext")
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handle)) as http:
+        wiki = Wiki(API, client=http)
+        with pytest.raises(WikiError) as exc:
+            await wiki.edit_revision(revision, "新正文", "更新")
+    assert exc.value.code == "editfailed"
+
+
+async def test_read_revisions_records_namespace() -> None:
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(
+            200,
+            json={
+                "curtimestamp": "2026-01-02T00:00:00Z",
+                "query": {
+                    "pages": {
+                        "1": {
+                            "ns": 10,
+                            "title": "模板:Example/doc",
+                            "contentmodel": "wikitext",
+                            "revisions": [
+                                {
+                                    "revid": 7,
+                                    "timestamp": "2026-01-01T00:00:00Z",
+                                    "*": "示例",
+                                }
+                            ],
+                        }
+                    }
+                },
+            },
+        )
+
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handle)) as http:
+        wiki = Wiki(API, client=http)
+        got = await wiki.read_revisions(["模板:Example/doc"])
+    assert got["模板:Example/doc"].ns == 10
+
+
 async def test_cargo_rows_reads_beyond_one_response() -> None:
     offsets = []
 
