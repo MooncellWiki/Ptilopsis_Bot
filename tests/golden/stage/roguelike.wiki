@@ -51,7 +51,11 @@
 |敌人2数量=1
 |敌人2级别=2
 |敌人2备注=需人工复查！
+|关卡模组任务off=1
 }}
+==地图预览==
+{{#widget:StageMap|levelId=Obt/Test/level_normal|stageId=rogue_1}}
+{{关卡模组任务}}
 ==注释与链接==
 <references/>
 {{关卡导航}}
