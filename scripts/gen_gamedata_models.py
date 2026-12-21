@@ -121,7 +121,7 @@ RESERVED_FIELD_NAMES = frozenset(
 
 
 @dataclass
-class Field_:  # noqa: N801
+class FbsField:
     name: str
     fbs_type: str
 
@@ -129,11 +129,11 @@ class Field_:  # noqa: N801
 @dataclass
 class Table:
     name: str
-    fields: list[Field_] = field(default_factory=list)
+    fields: list[FbsField] = field(default_factory=list)
 
 
 @dataclass
-class Enum_:  # noqa: N801
+class FbsEnum:
     name: str
     base: str
     members: list[tuple[str, int]] = field(default_factory=list)
@@ -142,7 +142,7 @@ class Enum_:  # noqa: N801
 @dataclass
 class Schema:
     tables: dict[str, Table] = field(default_factory=dict)
-    enums: dict[str, Enum_] = field(default_factory=dict)
+    enums: dict[str, FbsEnum] = field(default_factory=dict)
     root: str | None = None
 
 
@@ -163,7 +163,7 @@ def parse(text: str) -> Schema:
         if match["kind"] == "enum":
             if name in schema.enums:
                 continue
-            enum = Enum_(name=name, base=match["base"] or "int")
+            enum = FbsEnum(name=name, base=match["base"] or "int")
             for member in _MEMBER.finditer(body):
                 enum.members.append((member["name"], int(member["value"])))
             schema.enums[name] = enum
@@ -172,7 +172,7 @@ def parse(text: str) -> Schema:
                 continue
             table = Table(name=name)
             for fld in _FIELD.finditer(body):
-                table.fields.append(Field_(fld["name"], fld["type"]))
+                table.fields.append(FbsField(fld["name"], fld["type"]))
             schema.tables[name] = table
     if root := _ROOT.search(text):
         schema.root = root["name"]
@@ -255,7 +255,7 @@ class Generator:
 
     # ---- 输出 -----------------------------------------------------------
 
-    def field_line(self, fld: Field_) -> str:
+    def field_line(self, fld: FbsField) -> str:
         py_type, default = self.python_type(fld.fbs_type)
         snake = to_snake(fld.name)
         alias: str | None = None
@@ -272,7 +272,7 @@ class Generator:
             return f'    {snake}: {py_type} = Field(default={default}, alias="{alias}")'
         return f"    {snake}: {py_type} = {default}"
 
-    def enum_block(self, enum: Enum_) -> str:
+    def enum_block(self, enum: FbsEnum) -> str:
         lines = [
             f"class {camel_class_name(enum.name)}(IntEnum):",
             f'    """{enum.name}"""',
