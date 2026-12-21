@@ -10,6 +10,7 @@ import pytest
 from pydantic import TypeAdapter
 
 from ptilopsis.gamedata.activity_table import ActivityTable
+from ptilopsis.gamedata.battle_misc_table import BattleMiscTable
 from ptilopsis.gamedata.building_data import BuildingData
 from ptilopsis.gamedata.campaign_table import CampaignTable
 from ptilopsis.gamedata.character_table import CharacterData, CharacterTable
@@ -39,6 +40,7 @@ from ptilopsis.jobs.stage import (
     CampaignProgressView,
     CampaignStageView,
     NormalPageView,
+    RecalRunePageView,
     RoguelikePageView,
     build_4star_stage,
     build_enemies,
@@ -55,7 +57,10 @@ from ptilopsis.jobs.stage import (
     render_basic_stage,
     render_campaign_page,
     render_normal_page,
+    render_recal_rune_page,
     render_roguelike_page,
+    roguelike_level_id,
+    run,
     run_campaign,
     run_rogue_like,
 )
@@ -185,6 +190,87 @@ def test_stage_rendering_matches_golden() -> None:
     assert actual == expected
 
 
+@pytest.mark.anyio
+async def test_normal_job_keeps_scene_key_for_map_and_skips_story() -> None:
+    fixture = load_fixture()
+    misc = BattleMiscTable.model_validate(
+        {
+            "levelScenePairs": {
+                "Obt/Test/level_normal": {
+                    "levelId": "Obt/Test/actual",
+                    "hookedMapPreviewId": "screenshot",
+                }
+            }
+        }
+    )
+    wiki = AsyncMock()
+    wiki.category.return_value = []
+    wiki.resolve.return_value = {}
+    levels = AsyncMock(return_value=fixture.level)
+    await run.func(
+        wiki,
+        fixture.stage_table,
+        ActivityTable(),
+        fixture.zone_table,
+        fixture.character_table,
+        fixture.skill_table,
+        fixture.building_data,
+        fixture.item_table,
+        misc,
+        EnemyHandBookDataGroup(enemy_data=fixture.enemy_table),
+        fixture.enemy_levels,
+        levels,
+        SimpleNamespace(compile=stub_compile_rich_text),
+    )
+    levels.assert_awaited_once_with("Obt/Test/actual")
+    pages = {
+        c.kwargs["title"]: c.kwargs["text"]
+        for c in wiki.edit.await_args_list
+        if "text" in c.kwargs
+    }
+    (page,) = [s for s in pages.values() if "==突袭==" in s]
+    assert "|地图预览override=screenshot\n" in page
+    assert "{{#widget:StageMap|levelId=Obt/Test/level_normal|stageId=normal}}" in page
+    assert sum(s.count("#widget:StageMap") for s in pages.values()) == 1
+    assert any("|战斗关卡=false" in s for s in pages.values())
+
+
+@pytest.mark.parametrize("level_id", [None, "", " "])
+def test_empty_level_id_never_emits_a_map(level_id: str | None) -> None:
+    stage = BasicStageView(
+        code="T", name="测试", stage_id="id", level_id=level_id, stage_type="主线"
+    )
+    content = render_basic_page(BasicPageView(stage=stage, enemies=[]))
+    assert "==敌方情报==" in content
+    assert "==地图预览==" not in content
+    assert "#widget:StageMap" not in content
+
+
+def test_map_after_empty_enemy_list_before_special_sections() -> None:
+    stage = BasicStageView(
+        code="T",
+        name="测试",
+        stage_id="main_17-01#s",
+        level_id="Obt/Main/level_main_17-01",
+        stage_type="活动",
+    )
+    expected = (
+        "==敌方情报==\n{{敌方情报\n|关卡模组任务off=1\n}}\n==地图预览==\n"
+        "{{#widget:StageMap|levelId=Obt/Main/level_main_17-01|stageId=main_17-01#s}}\n{{关卡模组任务}}\n"
+    )
+    basic = render_basic_page(
+        BasicPageView(stage=stage, enemies=[]), extra_sections=["==合约详情=="]
+    )
+    matrix = render_recal_rune_page(
+        RecalRunePageView(stage=stage, enemies=[], display_title="全息测试")
+    )
+    assert expected + "==合约详情==" in basic
+    assert expected + "==注释与链接==" in matrix
+    assert "StageMap" not in render_basic_page(BasicPageView(stage=stage))
+    stage.stage_id = ""
+    assert "StageMap" not in render_basic_page(BasicPageView(stage=stage, enemies=[]))
+
+
 @pytest.mark.parametrize(
     ("mode", "total", "counts"),
     [
@@ -283,6 +369,9 @@ def test_multiplay_page_counts_difficulty_waves(
     if mode == "DIFFICULTY":
         assert "|敌人2数量下限=2\n" in source
         assert "|敌人3数量下限=1\n" in source
+        assert "#widget:StageMap" not in source
+    else:
+        assert "#widget:StageMap" in source
 
 
 @pytest.mark.anyio
@@ -375,6 +464,7 @@ async def test_special_stage_job_counts_difficulty_waves(
             rts,
         )
     else:
+        metadata["levelReplaceIds"] = ["test/first", "test/second"]
         rogue_table = RoguelikeTopicTable.model_validate(
             {"details": {ROGUE_TOPIC: {"stages": {"test": {**metadata, "id": "test"}}}}}
         )
@@ -388,6 +478,101 @@ async def test_special_stage_job_counts_difficulty_waves(
     assert "|敌人数量=5\n" in source
     assert "|敌人1=普通\n|敌人1数量=0\n" in source
     assert "|敌人2=强化\n|敌人2数量=5\n" in source
+    level_id = "test/level" if mode == "campaign" else "test/second"
+    levels.assert_awaited_once_with(level_id)
+    assert "{{#widget:StageMap|levelId=" + level_id + "|stageId=test}}" in source
+    if mode == "campaign":
+        assert source.index("==地图预览==") < source.index("==作战进度奖励==")
+
+
+@pytest.mark.anyio
+async def test_roguelike_level_id_picks_last_valid_and_skips_missing_with_elite() -> (
+    None
+):
+    from ptilopsis.gamedata.roguelike_topic_table import RoguelikeGameStageData
+
+    assert (
+        roguelike_level_id(
+            RoguelikeGameStageData.model_validate(
+                {
+                    "id": "ro4_n_1_1",
+                    "levelId": "Obt/Roguelike/RO4/level_rogue4_1-1",
+                    "levelReplaceIds": [
+                        "Obt/Roguelike/RO4/LevelReplacers/level_rogue4_1-1_r1",
+                        "Obt/Roguelike/RO4/LevelReplacers/level_rogue4_1-1_r2",
+                    ],
+                }
+            )
+        )
+        == "Obt/Roguelike/RO4/LevelReplacers/level_rogue4_1-1_r2"
+    )
+    assert (
+        roguelike_level_id(
+            RoguelikeGameStageData.model_validate(
+                {"id": "x", "levelId": None, "levelReplaceIds": ["", "valid/path", " "]}
+            )
+        )
+        == "valid/path"
+    )
+    assert (
+        roguelike_level_id(
+            RoguelikeGameStageData.model_validate(
+                {"id": "x", "levelId": "base/path", "levelReplaceIds": ["", "  "]}
+            )
+        )
+        == "base/path"
+    )
+    assert (
+        roguelike_level_id(
+            RoguelikeGameStageData.model_validate(
+                {"id": "x", "levelId": "", "levelReplaceIds": [""]}
+            )
+        )
+        is None
+    )
+
+    # 替换路径全空且无原始 levelId、同时存在关联紧急作战时，应安全跳过而不崩整个 job
+    rogue_table = RoguelikeTopicTable.model_validate(
+        {
+            "details": {
+                ROGUE_TOPIC: {
+                    "stages": {
+                        "n": {
+                            "id": "n",
+                            "code": "ISW-NO",
+                            "name": "测试",
+                            "levelId": "",
+                            "levelReplaceIds": [""],
+                            "description": "",
+                            "difficulty": "NORMAL",
+                        },
+                        "e": {
+                            "id": "e",
+                            "linkedStageId": "n",
+                            "code": "ISW-NO",
+                            "name": "测试",
+                            "levelId": "",
+                            "description": "",
+                            "eliteDesc": "",
+                            "difficulty": "FOUR_STAR",
+                        },
+                    }
+                }
+            }
+        }
+    )
+    wiki = AsyncMock()
+    levels = AsyncMock()
+    await run_rogue_like.func(
+        wiki,
+        rogue_table,
+        EnemyHandBookDataGroup(),
+        {},
+        levels,
+        SimpleNamespace(compile=stub_compile_rich_text),
+    )
+    levels.assert_not_awaited()
+    wiki.edit.assert_not_awaited()
 
 
 def test_zone_without_names_still_emits_the_parameter() -> None:

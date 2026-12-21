@@ -4,6 +4,7 @@
 空参数按需省略——这些规则集中在这里实现,调用方只负责描述有哪些参数。
 """
 
+import re
 from collections.abc import Mapping, Sequence
 from typing import Self
 
@@ -119,3 +120,78 @@ class WikiTemplate:
             lines.append(value if key is None else f"|{key}={value}")
         lines.append("}}")
         return "\n".join(lines)
+
+
+class MergeError(ValueError):
+    """页面结构拿不准,需要人工处理。"""
+
+
+OPAQUE_TAG = re.compile(r"<(nowiki|pre|source|syntaxhighlight|math|ref)\b[^>]*>", re.I)
+"""内容不按 wikitext 解析的标签,里面的括号和竖线不算数。"""
+
+
+def scan(text: str) -> tuple[list[tuple[int, int]], list[int], list[int]]:
+    """找出顶层模板调用的范围,以及不在模板、链接里的 ``|`` 与 ``=`` 的位置。
+
+    只处理 Bot 合并页面时需要的语法，包括注释、nowiki 一类标签、模板、模板参数、
+    内部链接。遇到拿不准的写法抛 MergeError。
+    """
+    stack: list[tuple[str, int]] = []
+    links = 0
+    spans: list[tuple[int, int]] = []
+    pipes: list[int] = []
+    equals: list[int] = []
+    i = 0
+    while i < len(text):
+        if text.startswith("<!--", i):
+            end = text.find("-->", i + 4)
+            if end < 0:
+                raise MergeError("有未闭合的注释")
+            i = end + 3
+            continue
+        if tag := OPAQUE_TAG.match(text, i):
+            if tag.group().endswith("/>"):
+                i = tag.end()
+                continue
+            close = re.compile(rf"</{tag[1]}\s*>", re.I).search(text, tag.end())
+            if not close:
+                raise MergeError(f"有未闭合的 <{tag[1]}> 标签")
+            i = close.end()
+            continue
+        if text.startswith("{{{{", i):
+            raise MergeError("有连续四个以上的 {,需要完整的 MediaWiki 解析器")
+        if text.startswith("{{{", i):
+            stack.append(("argument", i))
+            i += 3
+            continue
+        if text.startswith("{{", i):
+            stack.append(("template", i))
+            i += 2
+            continue
+        if stack and text.startswith("}}}" if stack[-1][0] == "argument" else "}}", i):
+            kind, start = stack.pop()
+            i += 3 if kind == "argument" else 2
+            if not stack and kind == "template" and not links:
+                spans.append((start, i))
+            continue
+        if text.startswith("}}", i):
+            raise MergeError("有多余的模板结束括号")
+        if text.startswith("[[", i):
+            links += 1
+            i += 2
+            continue
+        if text.startswith("]]", i):
+            if not links:
+                raise MergeError("有多余的链接结束括号")
+            links -= 1
+            i += 2
+            continue
+        if not stack and not links:
+            if text[i] == "|":
+                pipes.append(i)
+            elif text[i] == "=":
+                equals.append(i)
+        i += 1
+    if stack or links:
+        raise MergeError("有未闭合的模板、模板参数或链接")
+    return spans, pipes, equals

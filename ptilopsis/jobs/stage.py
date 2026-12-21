@@ -141,6 +141,7 @@ class BasicStageView(BaseModel):
     code: str
     name: str
     stage_id: str
+    level_id: str | None = None
     map_override: str = ""
     stage_type: str
     subtype: str | None = None
@@ -187,6 +188,7 @@ class CampaignStageView(BaseModel):
     code: str
     name: str
     stage_id: str
+    level_id: str | None = None
     commission: bool
     stage_type: str
     difficulty: str
@@ -1354,11 +1356,22 @@ def build_normal_stage(
     if level is not None:
         tile_effects = build_tile_effects(level, table.tile_info or {})
 
+    stage_id = stage.stage_id or ""
+    # StageMap 自行解析 levelScenePairs（含截图回退），但仅靠 stageId 推导难度
+    # （#f# / #s / easy_ / tough_）。联机困难关（MULTIPLAY_V3 DIFFICULTY）敌方情报
+    # 按 FOUR_STAR 渲染而 stageId 不带突袭后缀，避免输出默认普通难度的错误地图。
+    map_level_id = stage.level_id
+    if enemy_difficulty == LevelDataDifficulty.FOUR_STAR and not (
+        stage_id.endswith("#f#") or stage_id.startswith("tough_")
+    ):
+        map_level_id = None
+
     view = BasicStageView(
         heading="普通",
         code=(stage.code or "").strip(),
         name=(stage.name or "").strip(),
-        stage_id=stage.stage_id or "",
+        stage_id=stage_id,
+        level_id=map_level_id,
         map_override=map_override,
         stage_type=parse_stage_type(stage.stage_type),
         subtype=subtype,
@@ -1513,6 +1526,7 @@ def build_campaign_stage(
         code=(stage.code or "").strip(),
         name=(stage.name or "").strip(),
         stage_id=stage_id,
+        level_id=stage.level_id,
         commission="_r_" in stage_id,
         stage_type=parse_stage_type(stage.stage_type),
         difficulty=stage.difficulty,
@@ -1553,6 +1567,7 @@ def build_crisis_stage(
         code=stage_detail["code"].strip(),
         name=stage_detail["name"].strip(),
         stage_id=stage_detail["stageId"],
+        level_id=stage_detail.get("levelId"),
         stage_type="活动",
         difficulty="NORMAL",
         unlock_condition="—",
@@ -1564,6 +1579,19 @@ def build_crisis_stage(
         practice_cost=-1,
     )
     return view
+
+
+def roguelike_level_id(stage: RoguelikeGameStageData) -> str | None:
+    """按客户端 RoguelikeDataUtil.GetStageFinalLevelId 规则解析集成战略最终关卡文件。
+
+    非空 ``levelReplaceIds`` 取最后一项有效路径（最新 DLC 替换），否则回退 ``levelId``。
+    """
+    for level_id in reversed(stage.level_replace_ids or ()):
+        if level_id and level_id.strip():
+            return level_id.strip()
+    if stage.level_id and stage.level_id.strip():
+        return stage.level_id.strip()
+    return None
 
 
 def build_roguelike_stage(
@@ -1579,6 +1607,7 @@ def build_roguelike_stage(
         code=_require(stage.code, "code").strip(),
         name=_require(stage.name, "name").strip(),
         stage_id=_require(stage.id, "id"),
+        level_id=roguelike_level_id(stage),
         stage_type="活动",
         difficulty="NORMAL",
         unlock_condition="—",
@@ -1668,6 +1697,7 @@ def build_memory_stage(
         code="悖论模拟",
         name=_require(stage.name, "name").strip(),
         stage_id=_require(stage.stage_id, "stageId"),
+        level_id=stage.level_id,
         stage_type="悖论模拟",
         difficulty="NORMAL",
         unlock_condition=unlock_cond,
@@ -1698,6 +1728,7 @@ def build_sandbox_v2_stage(
         code=code,
         name=name,
         stage_id=stage_id,
+        level_id=stage.level_id,
         stage_type="生息演算",
         level=(
             build_level_info(level, not_count_list, use_countdown=True)
@@ -1726,6 +1757,7 @@ def build_recal_rune_stage(
         code=_require(stage.level_code, "levelCode"),
         name=_require(stage.level_name, "levelName"),
         stage_id=_require(stage.stage_id, "stageId"),
+        level_id=stage.level_id,
         stage_type="全息作战矩阵",
         level=build_level_info(level, not_count_list) if level is not None else None,
         description=compile_rich_text(
@@ -1923,11 +1955,40 @@ def add_enemy_params(template: WikiTemplate, enemy: EnemyView) -> None:
         template.add(f"敌人{index}{override.label}", override.value)
 
 
-def render_enemies(enemies: list[EnemyView]) -> str:
+def render_enemies(
+    enemies: list[EnemyView], *, defer_module_missions: bool = False
+) -> str:
     template = WikiTemplate("敌方情报")
     for enemy in enemies:
         add_enemy_params(template, enemy)
+    if defer_module_missions:
+        template.add("关卡模组任务off", 1)
     return f"==敌方情报==\n{template}"
+
+
+def render_stage_map(level_id: str, stage_id: str) -> str:
+    widget = inline_template(
+        "#widget:StageMap", f"levelId={level_id}", f"stageId={stage_id}"
+    )
+    return f"==地图预览==\n{widget}"
+
+
+def render_battle_sections(
+    stage: BasicStageView | CampaignStageView, enemies: list[EnemyView] | None
+) -> list[str]:
+    # None 表示没有关卡文件。空列表仍是战斗关卡，保留敌方情报与地图。
+    if enemies is None:
+        return []
+    level_id = (stage.level_id or "").strip()
+    stage_id = stage.stage_id.strip()
+    if not level_id or not stage_id:
+        return [render_enemies(enemies)]
+    # 模板:敌方情报会自动生成同级的「模组任务」，将它推迟到预览之后。
+    return [
+        render_enemies(enemies, defer_module_missions=True),
+        render_stage_map(level_id, stage_id),
+        "{{关卡模组任务}}",
+    ]
 
 
 def render_squad_unit(unit: SquadUnitView) -> str:
@@ -1995,8 +2056,7 @@ def render_normal_page(page: NormalPageView) -> str:
     blocks = ["{{pathnav2|关卡一览}}", render_basic_stage(page.normal)]
     if page.assault is not None:
         blocks.append(render_assault_stage(page.assault))
-    if page.enemies is not None:
-        blocks.append(render_enemies(page.enemies))
+    blocks.extend(render_battle_sections(page.normal, page.enemies))
     if page.squads:
         blocks.append(render_squads(page.squads))
     if page.material_drop:
@@ -2007,8 +2067,7 @@ def render_normal_page(page: NormalPageView) -> str:
 
 def render_campaign_page(page: CampaignPageView) -> str:
     blocks = ["{{pathnav2|关卡一览}}", render_campaign_stage(page.stage)]
-    if page.enemies is not None:
-        blocks.append(render_enemies(page.enemies))
+    blocks.extend(render_battle_sections(page.stage, page.enemies))
     if page.squads:
         blocks.append(render_squads(page.squads))
     blocks.append(render_campaign_progress(page.progress))
@@ -2027,15 +2086,14 @@ def render_basic_page(
 
     带 __NOTOC__ 的页面(crisis/memory/mechanism/id)把 notoc 置 True;
     生息演算历来不带,不要顺手打开。
-    extra_sections 插在敌方情报与固定编队之后、注释与链接之前(如危机合约的合约详情),
+    extra_sections 插在地图预览与固定编队之后、注释与链接之前(如危机合约的合约详情),
     categories 追加在 {{关卡导航}} 之后(如分类:危机合约关卡)。
     """
     blocks = ["{{pathnav2|关卡一览}}"]
     if notoc:
         blocks.append("__NOTOC__")
     blocks.append(render_basic_stage(page.stage))
-    if page.enemies is not None:
-        blocks.append(render_enemies(page.enemies))
+    blocks.extend(render_battle_sections(page.stage, page.enemies))
     if page.squads:
         blocks.append(render_squads(page.squads))
     if extra_sections:
@@ -2053,8 +2111,7 @@ def render_roguelike_page(page: RoguelikePageView) -> str:
     blocks.append(render_basic_stage(page.normal))
     if page.assault is not None:
         blocks.append(render_assault_stage(page.assault))
-    if page.enemies is not None:
-        blocks.append(render_enemies(page.enemies))
+    blocks.extend(render_battle_sections(page.normal, page.enemies))
     blocks.append("==注释与链接==\n<references/>\n{{关卡导航}}")
     blocks.append("[[分类:集成战略关卡]]")
     return "\n".join(blocks)
@@ -2066,8 +2123,7 @@ def render_recal_rune_page(page: RecalRunePageView) -> str:
         f"<noinclude>{{{{DISPLAYTITLE:{page.display_title}}}}}</noinclude>",
     ]
     blocks.append(render_basic_stage(page.stage))
-    if page.enemies is not None:
-        blocks.append(render_enemies(page.enemies))
+    blocks.extend(render_battle_sections(page.stage, page.enemies))
     if page.squads:
         blocks.append(render_squads(page.squads))
     blocks.append("==注释与链接==\n<references/>\n{{关卡导航}}")
@@ -2680,9 +2736,11 @@ async def run_rogue_like(
     not_count_list = _get_list_not_count_in_total(enemy_levels)
 
     await levels.prefetch(
-        stage.level_replace_ids[0] if stage.level_replace_ids else stage.level_id
+        level_id
         for stage_key, stage in rogue_stages.items()
-        if stage.difficulty != "FOUR_STAR" and stage_key != "ro4_b_9" and stage.level_id
+        if stage.difficulty != "FOUR_STAR"
+        and stage_key != "ro4_b_9"
+        and (level_id := roguelike_level_id(stage))
     )
 
     for stage_key, stage in rogue_stages.items():
@@ -2702,12 +2760,9 @@ async def run_rogue_like(
             see_also = None
 
         level = None
-        if stage.level_id:
+        if level_id := roguelike_level_id(stage):
             try:
-                if stage.level_replace_ids and len(stage.level_replace_ids) >= 1:
-                    level = await levels(stage.level_replace_ids[0])
-                else:
-                    level = await levels(stage.level_id)
+                level = await levels(level_id)
             except Exception:
                 logger.info(f"Cannot find level data of {stage_page_name}.")
                 continue
@@ -2720,9 +2775,12 @@ async def run_rogue_like(
             k for k, s in rogue_stages.items() if s.linked_stage_id == stage_key
         ]
         if len(linked_stages) >= 1:
+            if level is None:
+                logger.info(f"Cannot find level data of {stage_page_name}.")
+                continue
             assault_stage = build_roguelike_4star_stage(
                 rogue_stages[linked_stages[0]],
-                _require(level, "level"),
+                level,
                 rts.compile,
             )
         else:
@@ -3022,6 +3080,7 @@ async def run_mechanism(
             code=_require(stage.code, "code"),
             name=name,
             stage_id=_require(stage.stage_id, "stageId"),
+            level_id=stage.level_id,
             stage_type="训练场",
             difficulty="NORMAL",
             unlock_condition="—",
@@ -3196,6 +3255,7 @@ async def run_id(
             code="—",
             name=stage_id,
             stage_id=stage_id.replace("level_", ""),
+            level_id=level_id,
             stage_type="活动",
             difficulty="NORMAL",
             unlock_condition="—",

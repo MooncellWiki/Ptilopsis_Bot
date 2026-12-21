@@ -64,7 +64,11 @@ ebuff_attribute: atk: 1.2
 |敌人2数量=1
 |敌人2级别=2
 |敌人2备注=需人工复查！
+|关卡模组任务off=1
 }}
+==地图预览==
+{{#widget:StageMap|levelId=Obt/Test/level_normal|stageId=normal}}
+{{关卡模组任务}}
 ==固定编队==
 {| class="wikitable hlist logo mw-collapsed mw-collapsible" style="text-align:center; width:min(567px,100%); white-space:normal;"
 !style="background-color:#0098DC;color:#FFFFFF"|固定编队
